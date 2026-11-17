@@ -80,7 +80,10 @@ export interface Sandbox {
   json<T = any>(args: string[]): Promise<{ code: number; envelope: Envelope<T> }>;
 }
 
-export async function sandbox(mirrors: Record<string, string> = {}): Promise<Sandbox> {
+export async function sandbox(
+  mirrors: Record<string, string> = {},
+  extraEnv: NodeJS.ProcessEnv = {},
+): Promise<Sandbox> {
   const cwd = await tmpDir('ahub-cli-project-');
   const home = await tmpDir('ahub-cli-home-');
   const cache = await tmpDir('ahub-cli-cache-');
@@ -89,6 +92,9 @@ export async function sandbox(mirrors: Record<string, string> = {}): Promise<San
     AHUB_HOME: home,
     AHUB_CACHE_DIR: cache,
     AHUB_GIT_MIRRORS: JSON.stringify(mirrors),
+    // No network in tests: the official catalog is off unless a test points it to a local server.
+    AHUB_DEFAULT_REGISTRY: '',
+    ...extraEnv,
   };
   const text: Sandbox['text'] = async (args, opts = {}) => {
     let out = '';

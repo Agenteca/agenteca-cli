@@ -16,6 +16,9 @@ import {
   listInstalled,
   listOutdated,
   loadCatalog,
+  DEFAULT_REGISTRY_NAME,
+  effectiveRegistries,
+  isDefaultRegistryUrl,
   loadConfig,
   loadLock,
   loadManifest,
@@ -297,22 +300,30 @@ export async function run(argv: string[], io: IO): Promise<number> {
   const yes = async (question: string): Promise<boolean> =>
     /^(y|yes|o|oui|s|si|sí|是|हाँ)$/i.test((await io.ask!(t('{0} [y/N] ', [question]))).trim());
 
+  /** Registries in use: the configured ones and the official catalog. */
+  const registriesInUse = async () => effectiveRegistries(await loadConfig(io.env), io.env);
+
   /** Turns an argument of `add` into a dependency, going through the registries if needed. */
-  const resolvePackageArg = async (arg: string, ctx: ProjectContext): Promise<DepRef> => {
+  const resolvePackageArg = async (arg: string, ctx: ProjectContext): Promise<DepRef> =>
+    (await resolveCatalogArg(arg, ctx)).ref;
+  const resolveCatalogArg = async (
+    arg: string,
+    ctx: ProjectContext,
+  ): Promise<{ ref: DepRef; webUrl?: string }> => {
     const parsed = parseCliPackageArg(arg);
-    if (parsed.type === 'dep') return parseDepString(parsed.dep);
-    const config = await loadConfig(io.env);
-    if (config.registries.length === 0) {
+    if (parsed.type === 'dep') return { ref: parseDepString(parsed.dep) };
+    const registries = await registriesInUse();
+    if (registries.length === 0) {
       throw new AhubError(
         'NOT_FOUND',
         t(
-          '"{0}" looks like a catalog name, but no registry is configured. Use owner/repo, or "ahub registry add <url>".',
+          '"{0}" looks like a catalog name, but every registry is turned off. Use owner/repo, or "ahub registry add <url>".',
           [arg],
         ),
       );
     }
     const found = await searchRegistries(
-      config.registries,
+      registries,
       '',
       registryContext(ctx),
       parsed.registry ? { registry: parsed.registry } : {},
@@ -337,7 +348,10 @@ export async function run(argv: string[], io: IO): Promise<number> {
         ]),
       );
     }
-    return parseDepString(matches[0]!.source);
+    return {
+      ref: parseDepString(matches[0]!.source),
+      ...(matches[0]!.webUrl ? { webUrl: matches[0]!.webUrl } : {}),
+    };
   };
 
   /** Flow shared by add, install, update and remove: plan, safeguards, confirmation, application. */
@@ -614,10 +628,10 @@ export async function run(argv: string[], io: IO): Promise<number> {
     .action((terms: string[], opts: CommonOpts & { registry?: string }) =>
       exec<SearchData>('search', opts, async () => {
         const ctx = contextFor(opts);
-        const config = await loadConfig(io.env);
+        const registries = await registriesInUse();
         const query = terms.join(' ');
         const tool = parseTools(opts.tool)?.[0];
-        const found = await searchRegistries(config.registries, query, registryContext(ctx), {
+        const found = await searchRegistries(registries, query, registryContext(ctx), {
           ...(opts.registry ? { registry: opts.registry } : {}),
           ...(tool ? { tool } : {}),
         });
@@ -626,10 +640,10 @@ export async function run(argv: string[], io: IO): Promise<number> {
           code: 'REGISTRY_FAILED',
           message: `${f.registry} : ${f.message}`,
         }));
-        if (config.registries.length === 0)
+        if (registries.length === 0)
           warnings.push({
             code: 'NO_REGISTRY',
-            message: t('no registry configured: "ahub registry add <url>"'),
+            message: t('every registry is turned off: "ahub registry add <url>"'),
           });
         return { data, warnings, human: render.search(data) };
       }),
@@ -645,7 +659,7 @@ export async function run(argv: string[], io: IO): Promise<number> {
     .action((pkg: string, opts: CommonOpts & { files?: boolean }) =>
       exec<InfoData>('info', opts, async () => {
         const ctx = contextFor(opts);
-        const ref = await resolvePackageArg(pkg, ctx);
+        const { ref, webUrl } = await resolveCatalogArg(pkg, ctx);
         const i = await inspectPackage(ctx, canonicalDepString(ref), { includeText: opts.files === true });
         const s = i.summary;
         const data: InfoData = {
@@ -672,6 +686,7 @@ export async function run(argv: string[], io: IO): Promise<number> {
         if (i.commit) data.commit = i.commit;
         if (i.resolvedTag) data.resolvedTag = i.resolvedTag;
         if (i.treeSha256) data.treeSha256 = i.treeSha256;
+        if (webUrl) data.webUrl = webUrl;
         return { data, warnings: i.diagnostics, human: render.info(data) };
       }),
     );
@@ -751,13 +766,24 @@ export async function run(argv: string[], io: IO): Promise<number> {
       exec<RegistryData>('registry add', opts, async () => {
         const ctx = contextFor(opts);
         const config = await loadConfig(io.env);
+        // The official catalog, turned off earlier: turned back on rather than added a second time.
+        if (
+          isDefaultRegistryUrl(url, io.env) &&
+          !opts.name &&
+          config.disabledDefaults?.includes(DEFAULT_REGISTRY_NAME)
+        ) {
+          config.disabledDefaults = config.disabledDefaults.filter((n) => n !== DEFAULT_REGISTRY_NAME);
+          await saveConfig(config, io.env);
+          const reg = effectiveRegistries(config, io.env).find((r) => r.builtIn)!;
+          return { data: reg, human: t('The official catalog "{0}" is on again.', [reg.name]) };
+        }
         const kind = opts.kind ?? inferRegistryKind(url);
         const reg: RegistryConfig = {
           name: opts.name ?? registryNameFromUrl(url),
           url: kind === 'path' ? path.resolve(io.cwd, url.replace(/^~\//, `${ctx.home}/`)) : url,
           kind,
         };
-        if (config.registries.some((r) => r.name === reg.name))
+        if (effectiveRegistries(config, io.env).some((r) => r.name === reg.name))
           throw new AhubError(
             'USAGE',
             t('a registry "{0}" already exists (choose another --name)', [reg.name]),
@@ -776,7 +802,7 @@ export async function run(argv: string[], io: IO): Promise<number> {
   common(registry.command('list').alias('ls').description(t('list the configured registries'))).action(
     (opts: CommonOpts) =>
       exec<RegistryListData>('registry list', opts, async () => {
-        const data: RegistryListData = { registries: (await loadConfig(io.env)).registries };
+        const data: RegistryListData = { registries: await registriesInUse() };
         return { data, human: render.registries(data) };
       }),
   );
@@ -786,8 +812,19 @@ export async function run(argv: string[], io: IO): Promise<number> {
   ).action((name: string, opts: CommonOpts) =>
     exec<RegistryData>('registry remove', opts, async () => {
       const config = await loadConfig(io.env);
-      const reg = config.registries.find((r) => r.name === name);
+      const reg = effectiveRegistries(config, io.env).find((r) => r.name === name);
       if (!reg) throw new AhubError('NOT_FOUND', t('unknown registry "{0}"', [name]));
+      if (reg.builtIn) {
+        config.disabledDefaults = [...(config.disabledDefaults ?? []), name];
+        await saveConfig(config, io.env);
+        return {
+          data: reg,
+          human: t('The official catalog "{0}" is off. To turn it back on: ahub registry add {1}', [
+            name,
+            reg.url,
+          ]),
+        };
+      }
       config.registries = config.registries.filter((r) => r.name !== name);
       await saveConfig(config, io.env);
       return { data: reg, human: t('Registry "{0}" removed.', [name]) };
@@ -810,8 +847,7 @@ export async function run(argv: string[], io: IO): Promise<number> {
     .action((source: string, opts: CommonOpts & { format: MarketplaceFormat; out?: string; all?: boolean }) =>
       exec<RegistryExportData>('registry export', opts, async () => {
         const ctx = contextFor(opts);
-        const config = await loadConfig(io.env);
-        const reg: RegistryConfig = config.registries.find((r) => r.name === source) ?? {
+        const reg: RegistryConfig = (await registriesInUse()).find((r) => r.name === source) ?? {
           name: registryNameFromUrl(source),
           url: inferRegistryKind(source) === 'path' ? path.resolve(io.cwd, source) : source,
           kind: inferRegistryKind(source),

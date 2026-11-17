@@ -203,6 +203,8 @@ export interface SearchResultData {
   tags?: string[];
   tools?: string[];
   nativePlugin?: boolean;
+  /** Page of the package on the web site of its catalog. */
+  webUrl?: string;
 }
 
 export interface SearchData {
@@ -212,6 +214,8 @@ export interface SearchData {
 }
 
 export interface InfoData {
+  /** Page of the package on the web site of its catalog, when it comes from one. */
+  webUrl?: string;
   dep: string;
   identity: string;
   name: string;
@@ -238,6 +242,8 @@ export interface RegistryData {
   name: string;
   url: string;
   kind: 'server' | 'git' | 'path';
+  /** The official catalog, available with no configuration. */
+  builtIn?: boolean;
 }
 
 export interface RegistryListData {

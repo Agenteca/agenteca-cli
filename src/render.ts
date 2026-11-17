@@ -179,6 +179,7 @@ export function search(data: SearchData): string {
     );
     if (r.description) lines.push(`  ${r.description}`);
     lines.push(`  ahub add ${r.name}@${r.registry}`);
+    if (r.webUrl) lines.push(`  ${r.webUrl}`);
   }
   return lines.join('\n');
 }
@@ -186,6 +187,7 @@ export function search(data: SearchData): string {
 export function info(data: InfoData): string {
   const lines = [`${data.name}${data.version ? ` ${data.version}` : ''}  (${data.identity})`];
   if (data.description) lines.push(data.description);
+  if (data.webUrl) lines.push(data.webUrl);
   if (data.license) lines.push(t('License: {0}', [data.license]));
   if (data.resolvedTag || data.commit)
     lines.push(t('Resolved version: {0} {1}', [data.resolvedTag ?? '', short(data.commit)]).trimEnd());
@@ -217,6 +219,10 @@ export function info(data: InfoData): string {
 }
 
 export function registries(data: RegistryListData): string {
-  if (data.registries.length === 0) return t('No registry configured. Add one: ahub registry add <url>');
-  return table([[t('NAME'), t('TYPE'), 'URL'], ...data.registries.map((r) => [r.name, r.kind, r.url])]);
+  if (data.registries.length === 0)
+    return t('Every registry is turned off. Add one: ahub registry add <url>');
+  return table([
+    [t('NAME'), t('TYPE'), 'URL'],
+    ...data.registries.map((r) => [r.builtIn ? t('{0} (official)', [r.name]) : r.name, r.kind, r.url]),
+  ]);
 }

@@ -119,7 +119,9 @@ The client has no dependency: it runs the binary and reads the envelope. Pass `e
 
 ## Registries
 
-A registry is a catalog of packages. Three forms are accepted:
+A registry is a catalog of packages. The **official Agenteca catalog** (`agenteca`) is available with no configuration: `ahub search` and `ahub add name@agenteca` use it at once, and results link to the package page on the catalog site. `ahub registry remove agenteca` turns it off, `ahub registry add <its address>` turns it back on, and the `AHUB_DEFAULT_REGISTRY` variable points it elsewhere (an empty value turns it off).
+
+Other registries can be added; three forms are accepted:
 
 ```bash
 ahub registry add https://catalog.example.org

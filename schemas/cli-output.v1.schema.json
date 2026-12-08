@@ -1232,6 +1232,29 @@
               },
               "webUrl": {
                 "type": "string"
+              },
+              "stars": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "rating": {
+                "type": "object",
+                "properties": {
+                  "average": {
+                    "type": "number",
+                    "minimum": 1,
+                    "maximum": 5
+                  },
+                  "count": {
+                    "type": "integer",
+                    "minimum": 1
+                  }
+                },
+                "required": [
+                  "average",
+                  "count"
+                ],
+                "additionalProperties": false
               }
             },
             "required": [

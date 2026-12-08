@@ -9,6 +9,7 @@ This project follows [Semantic Versioning](https://semver.org/) and the
 
 - `search`, `add` and `info` use the official catalog with no configuration. `registry list` marks it as official; `registry remove agenteca` turns it off and `registry add <its address>` turns it back on.
 - `search` and `info` show the web page of a package when its catalog has one (`webUrl` in the JSON output).
+- `search` shows the rating and the GitHub stars given by an Agenteca catalog (`rating` and `stars` in the JSON output).
 
 ## [0.1.0] - 2026-11-10
 

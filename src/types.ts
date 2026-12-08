@@ -205,6 +205,10 @@ export interface SearchResultData {
   nativePlugin?: boolean;
   /** Page of the package on the web site of its catalog. */
   webUrl?: string;
+  /** Stars of its GitHub repository, given by an Agenteca catalog. */
+  stars?: number;
+  /** Ratings left on an Agenteca catalog (only when there are some). */
+  rating?: { average: number; count: number };
 }
 
 export interface SearchData {

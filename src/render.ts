@@ -174,8 +174,11 @@ export function search(data: SearchData): string {
     return data.query ? t('No result for "{0}".', [data.query]) : t('No package in the registries.');
   const lines: string[] = [];
   for (const r of data.results) {
+    // Rating and GitHub stars as symbols: the same in every language.
+    const rating = r.rating ? `  ★ ${r.rating.average.toFixed(1)}/5 (${r.rating.count})` : '';
+    const stars = r.stars ? `  GitHub ☆ ${r.stars}` : '';
     lines.push(
-      `${r.name}@${r.registry}${r.version ? `  ${r.version}` : ''}${r.tools?.length ? `  [${r.tools.join(', ')}]` : ''}`,
+      `${r.name}@${r.registry}${r.version ? `  ${r.version}` : ''}${r.tools?.length ? `  [${r.tools.join(', ')}]` : ''}${rating}${stars}`,
     );
     if (r.description) lines.push(`  ${r.description}`);
     lines.push(`  ahub add ${r.name}@${r.registry}`);

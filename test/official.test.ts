@@ -25,6 +25,8 @@ beforeAll(async () => {
             latestVersion: '1.0.0',
             tools: ['claude'],
             webUrl: 'https://agenteca.example/packages/1',
+            stars: 1234,
+            rating: { average: 4.5, count: 12 },
           },
         ],
       }),
@@ -42,27 +44,33 @@ describe('official catalog', () => {
   it('is searched with no configuration, and can be turned off and on again', async () => {
     const sb = await sandbox({}, { AHUB_DEFAULT_REGISTRY: url });
     const list = await sb.json<RegistryListData>(['registry', 'list']);
-    expect(list.envelope.data.registries).toEqual([{ name: 'agenteca', url, kind: 'server', builtIn: true }]);
+    expect(list.envelope.data!.registries).toEqual([
+      { name: 'agenteca', url, kind: 'server', builtIn: true },
+    ]);
 
     const found = await sb.json<SearchData>(['search', 'review']);
-    expect(found.envelope.data.results).toEqual([
+    expect(found.envelope.data!.results).toEqual([
       expect.objectContaining({
         name: 'code-review',
         registry: 'agenteca',
         webUrl: 'https://agenteca.example/packages/1',
+        stars: 1234,
+        rating: { average: 4.5, count: 12 },
       }),
     ]);
     expect(found.envelope.warnings).toEqual([]);
-    expect((await sb.text(['search', 'review'])).out).toContain('https://agenteca.example/packages/1');
+    const human = (await sb.text(['search', 'review'])).out;
+    expect(human).toContain('https://agenteca.example/packages/1');
+    expect(human).toContain('★ 4.5/5 (12)  GitHub ☆ 1234');
     expect((await sb.text(['registry', 'list'])).out).toContain('agenteca (official)');
 
     const off = await sb.json(['registry', 'remove', 'agenteca']);
     expect(off.envelope.ok).toBe(true);
-    expect((await sb.json<RegistryListData>(['registry', 'list'])).envelope.data.registries).toEqual([]);
+    expect((await sb.json<RegistryListData>(['registry', 'list'])).envelope.data!.registries).toEqual([]);
     expect((await sb.json<SearchData>(['search', 'review'])).envelope.warnings[0]!.code).toBe('NO_REGISTRY');
 
     const on = await sb.json(['registry', 'add', url]);
     expect(on.envelope.data).toEqual({ name: 'agenteca', url, kind: 'server', builtIn: true });
-    expect((await sb.json<RegistryListData>(['registry', 'list'])).envelope.data.registries).toHaveLength(1);
+    expect((await sb.json<RegistryListData>(['registry', 'list'])).envelope.data!.registries).toHaveLength(1);
   });
 });

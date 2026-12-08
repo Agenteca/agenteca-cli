@@ -1,5 +1,6 @@
 import { execFile } from 'node:child_process';
 import type {
+  ConfigData,
   ChangeData,
   Envelope,
   InfoData,
@@ -138,6 +139,16 @@ export class AhubClient {
 
   scan(target: string): Promise<Envelope<ScanCommandData>> {
     return this.run(['scan', target]);
+  }
+
+  /** Settings of ahub, or one of them. */
+  config(key?: 'install-count'): Promise<Envelope<ConfigData>> {
+    return this.run(key ? ['config', 'get', key] : ['config', 'get']);
+  }
+
+  /** Changes a setting, for example `setConfig('install-count', 'off')`. */
+  setConfig(key: 'install-count', value: 'on' | 'off'): Promise<Envelope<ConfigData>> {
+    return this.run(['config', 'set', key, value]);
   }
 
   /** Computes the plan without writing anything. The returned `planHash` is then used by `apply`. */

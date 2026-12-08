@@ -1,4 +1,5 @@
 import type {
+  ConfigData,
   ChangeData,
   InfoData,
   ListData,
@@ -50,7 +51,14 @@ const SIGN: Record<string, string> = {
 const short = (sha?: string): string => (sha ? sha.slice(0, 7) : '');
 
 export function warnings(list: Warning[]): string {
-  return list.map((w) => t('Warning [{0}] {1}\n', [w.code, w.message])).join('');
+  return list
+    .map((w) =>
+      // Notices inform, they do not warn.
+      w.code.endsWith('_NOTICE')
+        ? t('Note: {0}\n', [w.message])
+        : t('Warning [{0}] {1}\n', [w.code, w.message]),
+    )
+    .join('');
 }
 
 function scanLines(scan: ScanData): string[] {
@@ -174,11 +182,12 @@ export function search(data: SearchData): string {
     return data.query ? t('No result for "{0}".', [data.query]) : t('No package in the registries.');
   const lines: string[] = [];
   for (const r of data.results) {
-    // Rating and GitHub stars as symbols: the same in every language.
+    // Rating, GitHub stars and installs as symbols: the same in every language.
     const rating = r.rating ? `  ★ ${r.rating.average.toFixed(1)}/5 (${r.rating.count})` : '';
     const stars = r.stars ? `  GitHub ☆ ${r.stars}` : '';
+    const installs = r.installs ? `  ↓ ${r.installs}` : '';
     lines.push(
-      `${r.name}@${r.registry}${r.version ? `  ${r.version}` : ''}${r.tools?.length ? `  [${r.tools.join(', ')}]` : ''}${rating}${stars}`,
+      `${r.name}@${r.registry}${r.version ? `  ${r.version}` : ''}${r.tools?.length ? `  [${r.tools.join(', ')}]` : ''}${rating}${stars}${installs}`,
     );
     if (r.description) lines.push(`  ${r.description}`);
     lines.push(`  ahub add ${r.name}@${r.registry}`);
@@ -219,6 +228,20 @@ export function info(data: InfoData): string {
   }
   lines.push('', ...scanLines(data.scan));
   return lines.join('\n');
+}
+
+export function config(data: ConfigData): string {
+  return data.settings
+    .map((s) => {
+      const why =
+        s.reason === 'do-not-track'
+          ? t(' (turned off by DO_NOT_TRACK)')
+          : s.reason === 'ci'
+            ? t(' (turned off in continuous integration)')
+            : '';
+      return `${s.key}: ${s.effective === 'on' ? t('on') : t('off')}${why}`;
+    })
+    .join('\n');
 }
 
 export function registries(data: RegistryListData): string {

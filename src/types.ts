@@ -209,6 +209,8 @@ export interface SearchResultData {
   stars?: number;
   /** Ratings left on an Agenteca catalog (only when there are some). */
   rating?: { average: number; count: number };
+  /** Installs reported to an Agenteca catalog (only when there are some). */
+  installs?: number;
 }
 
 export interface SearchData {
@@ -252,6 +254,21 @@ export interface RegistryData {
 
 export interface RegistryListData {
   registries: RegistryData[];
+}
+
+/** A setting of ahub (`ahub config`). */
+export interface ConfigSetting {
+  key: 'install-count';
+  /** Value chosen by the user. */
+  value: 'on' | 'off';
+  /** Value in effect: `install-count` is also off under `DO_NOT_TRACK` and in continuous integration. */
+  effective: 'on' | 'off';
+  /** Why the effective value is `off`. */
+  reason?: 'config' | 'do-not-track' | 'ci';
+}
+
+export interface ConfigData {
+  settings: ConfigSetting[];
 }
 
 export interface RegistryExportData {

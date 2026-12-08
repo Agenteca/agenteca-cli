@@ -503,6 +503,64 @@
           }
         }
       }
+    },
+    {
+      "if": {
+        "properties": {
+          "command": {
+            "const": "config get"
+          },
+          "data": {
+            "type": "object"
+          }
+        },
+        "required": [
+          "command"
+        ]
+      },
+      "then": {
+        "properties": {
+          "data": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/$defs/configData"
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "command": {
+            "const": "config set"
+          },
+          "data": {
+            "type": "object"
+          }
+        },
+        "required": [
+          "command"
+        ]
+      },
+      "then": {
+        "properties": {
+          "data": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/$defs/configData"
+              }
+            ]
+          }
+        }
+      }
     }
   ],
   "$defs": {
@@ -1237,6 +1295,10 @@
                 "type": "integer",
                 "minimum": 0
               },
+              "installs": {
+                "type": "integer",
+                "minimum": 1
+              },
               "rating": {
                 "type": "object",
                 "properties": {
@@ -1501,6 +1563,59 @@
         "written",
         "entries",
         "marketplace"
+      ],
+      "additionalProperties": true
+    },
+    "configData": {
+      "type": "object",
+      "properties": {
+        "settings": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "key": {
+                "type": "string",
+                "enum": [
+                  "install-count"
+                ]
+              },
+              "value": {
+                "type": "string",
+                "enum": [
+                  "on",
+                  "off"
+                ],
+                "description": "Value chosen by the user."
+              },
+              "effective": {
+                "type": "string",
+                "enum": [
+                  "on",
+                  "off"
+                ],
+                "description": "Value in effect: install-count is also off under DO_NOT_TRACK and in continuous integration."
+              },
+              "reason": {
+                "type": "string",
+                "enum": [
+                  "config",
+                  "do-not-track",
+                  "ci"
+                ]
+              }
+            },
+            "required": [
+              "key",
+              "value",
+              "effective"
+            ],
+            "additionalProperties": true
+          }
+        }
+      },
+      "required": [
+        "settings"
       ],
       "additionalProperties": true
     },

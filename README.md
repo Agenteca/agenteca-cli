@@ -137,7 +137,19 @@ ahub registry add ./my-catalog
 
 A repository or a folder serves as a registry if it contains an `apm.yml` with a `marketplace:` block, or a `marketplace.json` in the Claude Code, Copilot CLI, Codex or Cursor format.
 
-The list of registries is the only file specific to `ahub`: `~/.config/ahub/config.json`.
+The list of registries and the settings below are the only file specific to `ahub`: `~/.config/ahub/config.json`.
+
+## Install counts
+
+Catalogs show how often each package is installed. After installing or updating packages, `ahub` tells the Agenteca catalog that lists each of them three things: the package name, its version and the target tool. Nothing else is sent: no identifier, nothing about the project, and the catalog does not keep the IP address. Catalogs that do not list the package hear nothing, and git or folder registries are never told anything.
+
+The first time it would send something, `ahub` explains it and sends nothing; counts start with the next install. It is off:
+
+- after `ahub config set install-count off` (`ahub config get` shows the setting, `on` turns it back on);
+- when `DO_NOT_TRACK` is set;
+- in continuous integration (`CI`, `GITHUB_ACTIONS`, `GITLAB_CI` and the like).
+
+A report never slows an install down by more than a few seconds and never makes it fail.
 
 ## Interoperability with `apm`
 

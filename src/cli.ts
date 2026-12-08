@@ -18,6 +18,11 @@ import {
   loadCatalog,
   DEFAULT_REGISTRY_NAME,
   effectiveRegistries,
+  fetchWithDeadline,
+  installCountOff,
+  matchInstalls,
+  type PackageReport,
+  sendInstalls,
   isDefaultRegistryUrl,
   loadConfig,
   loadLock,
@@ -51,6 +56,7 @@ import path from 'node:path';
 import * as render from './render.js';
 import {
   type ChangeData,
+  type ConfigData,
   type Envelope,
   type ErrorCode,
   type ErrorInfo,
@@ -354,6 +360,48 @@ export async function run(argv: string[], io: IO): Promise<number> {
     };
   };
 
+  /**
+   * Anonymous install counts: tells the Agenteca catalog that lists each newly installed or updated
+   * package its name, version and tool. The first time, only explains it and sends nothing, so that
+   * the user can turn it off first. Never fails the install, and gives up after a few seconds.
+   */
+  const countInstalls = async (ctx: ProjectContext, packages: PackageReport[]): Promise<Warning[]> => {
+    const fresh = packages.filter((p) => p.change !== 'unchanged' && p.source === 'git');
+    if (fresh.length === 0) return [];
+    try {
+      const config = await loadConfig(io.env);
+      if (installCountOff(config, io.env)) return [];
+      const catalogs = effectiveRegistries(config, io.env).filter((r) => r.kind === 'server');
+      if (catalogs.length === 0) return [];
+      const doFetch = fetchWithDeadline(4000);
+      const reports = await matchInstalls(
+        catalogs,
+        fresh.map((p) => ({
+          identity: p.identity,
+          ...(p.version ? { version: p.version } : {}),
+          targets: p.targets,
+        })),
+        { ...registryContext(ctx), fetch: doFetch },
+      );
+      if (reports.length === 0) return [];
+      if (!config.installCountNotice) {
+        await saveConfig({ ...config, installCountNotice: true }, io.env);
+        return [
+          {
+            code: 'INSTALL_COUNT_NOTICE',
+            message: t(
+              'Agenteca counts installs anonymously. From your next install or update of a package listed on an Agenteca catalog, ahub will send that catalog the package name, its version and the target tool: no identifier, no IP address kept, nothing about your project. Nothing was sent this time. To turn it off: ahub config set install-count off (or DO_NOT_TRACK=1).',
+            ),
+          },
+        ];
+      }
+      await sendInstalls(catalogs, reports, { fetch: doFetch });
+    } catch {
+      // The count is optional: an unreadable configuration or an offline catalog changes nothing.
+    }
+    return [];
+  };
+
   /** Flow shared by add, install, update and remove: plan, safeguards, confirmation, application. */
   const change = async (
     command: string,
@@ -449,6 +497,7 @@ export async function run(argv: string[], io: IO): Promise<number> {
       });
       data.applied = true;
       data.result = { written: result.written, removed: result.removed, skipped: result.skipped };
+      if (command !== 'remove') warnings.push(...(await countInstalls(ctx, prepared.packages)));
       return {
         data,
         warnings,
@@ -876,6 +925,63 @@ export async function run(argv: string[], io: IO): Promise<number> {
         };
       }),
     );
+
+  const config = program
+    .command('config')
+    .description(t('show or change the settings of ahub'))
+    .helpOption('-h, --help', t('show help'));
+  /** Current settings, as the user chose them and as they apply. */
+  const settings = async (): Promise<ConfigData> => {
+    const cfg = await loadConfig(io.env);
+    const off = installCountOff(cfg, io.env);
+    return {
+      settings: [
+        {
+          key: 'install-count',
+          value: cfg.installCount === false ? 'off' : 'on',
+          effective: off ? 'off' : 'on',
+          ...(off ? { reason: off } : {}),
+        },
+      ],
+    };
+  };
+  const KEYS = ['install-count'];
+  common(
+    config
+      .command('get')
+      .description(t('show the settings, or one of them'))
+      .argument('[key]', t('setting: {0}', [KEYS.join(', ')])),
+  ).action((key: string | undefined, opts: CommonOpts) =>
+    exec<ConfigData>('config get', opts, async () => {
+      if (key !== undefined && !KEYS.includes(key))
+        throw new AhubError('USAGE', t('unknown setting "{0}". Settings: {1}', [key, KEYS.join(', ')]));
+      const data = await settings();
+      if (key) data.settings = data.settings.filter((s) => s.key === key);
+      return { data, human: render.config(data) };
+    }),
+  );
+  common(
+    config
+      .command('set')
+      .description(t('change a setting'))
+      .argument('<key>', t('setting: {0}', [KEYS.join(', ')]))
+      .argument('<value>', 'on, off'),
+  ).action((key: string, value: string, opts: CommonOpts) =>
+    exec<ConfigData>('config set', opts, async () => {
+      if (!KEYS.includes(key))
+        throw new AhubError('USAGE', t('unknown setting "{0}". Settings: {1}', [key, KEYS.join(', ')]));
+      if (!/^(on|off)$/.test(value))
+        throw new AhubError('USAGE', t('invalid value "{0}" for {1}: on or off', [value, key]));
+      const cfg = await loadConfig(io.env);
+      if (value === 'off') cfg.installCount = false;
+      else delete cfg.installCount;
+      // Choosing either way is an informed choice: the first-install notice is no longer needed.
+      cfg.installCountNotice = true;
+      await saveConfig(cfg, io.env);
+      const data = await settings();
+      return { data, human: render.config(data) };
+    }),
+  );
 
   try {
     await program.parseAsync(argv, { from: 'user' });

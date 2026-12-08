@@ -36,6 +36,8 @@ describe('client of the real binary (dist/bin.js)', () => {
     expect((await client.outdated()).data!.packages[0]!.outdated).toBe(false);
     expect((await client.info('acme/demo-pack')).data!.contents.agents).toEqual(['reviewer']);
     expect((await client.registries()).data!.registries).toEqual([]);
+    expect((await client.setConfig('install-count', 'off')).data!.settings[0]!.effective).toBe('off');
+    expect((await client.config('install-count')).data!.settings[0]!.value).toBe('off');
 
     const removal = await client.plan('remove', ['demo-pack']);
     await client.apply('remove', ['demo-pack'], removal.data!.planHash);

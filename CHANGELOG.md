@@ -10,6 +10,8 @@ This project follows [Semantic Versioning](https://semver.org/) and the
 - `search`, `add` and `info` use the official catalog with no configuration. `registry list` marks it as official; `registry remove agenteca` turns it off and `registry add <its address>` turns it back on.
 - `search` and `info` show the web page of a package when its catalog has one (`webUrl` in the JSON output).
 - `search` shows the rating and the GitHub stars given by an Agenteca catalog (`rating` and `stars` in the JSON output).
+- Anonymous install counts: after `add`, `install` or `update`, the Agenteca catalog that lists a new or updated package receives its name, version and target tool. Explained once (`INSTALL_COUNT_NOTICE`, nothing sent that time), off with `ahub config set install-count off`, `DO_NOT_TRACK` or in continuous integration. `search` shows the count (`installs` in the JSON output).
+- `config get [key]` and `config set <key> <value>`, with the `install-count` setting; `config()` and `setConfig()` in the TypeScript client.
 
 ## [0.1.0] - 2026-11-10
 

@@ -36,6 +36,26 @@ describe('contrat JSON de ahub', () => {
     expect((await sb.json(['init'])).envelope.data.created).toBe(false);
   });
 
+  it('installs for OpenCode, with its configuration file and the JSON contract', async () => {
+    const repo = await gitRepo(demoPackage('1.0.0'), 'v1.0.0');
+    const sb = await sandbox({ [ID]: repo });
+    const done = await sb.json<ChangeData>(['add', 'acme/demo-pack@v1.0.0', '--tool', 'opencode', '--yes']);
+    expect(done.envelope.ok).toBe(true);
+    expect(done.envelope.data!.targets).toEqual(['opencode']);
+    expect(done.envelope.data!.configFiles.map((c) => [c.path, c.kind])).toEqual([['opencode.json', 'mcp']]);
+    expect(done.envelope.warnings.map((w) => w.code)).toContain('HOOK_TARGET_UNSUPPORTED');
+    expect(await listTree(sb.cwd)).toEqual(
+      expect.arrayContaining([
+        '.agents/skills/hello-skill/SKILL.md',
+        '.opencode/agents/reviewer.md',
+        'opencode.json',
+      ]),
+    );
+    const removed = await sb.json<ChangeData>(['remove', 'demo-pack', '--yes']);
+    expect(removed.envelope.ok).toBe(true);
+    expect(await listTree(sb.cwd)).toEqual(['apm.lock.yaml', 'apm.yml']);
+  });
+
   it('requires a confirmation with --json, then applies exactly the plan shown', async () => {
     const repo = await gitRepo(demoPackage('1.0.0'), 'v1.0.0');
     const sb = await sandbox({ [ID]: repo });

@@ -506,7 +506,9 @@ export async function run(argv: string[], io: IO): Promise<number> {
     });
 
   const program = new Command('ahub')
-    .description(t('Catalog and manager of AI agents for Claude Code, Codex, GitHub Copilot and Cursor'))
+    .description(
+      t('Catalog and manager of AI agents for Claude Code, Codex, GitHub Copilot, Cursor and OpenCode'),
+    )
     .version(CLI_VERSION, '-V, --version', t('show the version'))
     .helpOption('-h, --help', t('show help'))
     .helpCommand('help [command]', t('show help for a command'))
@@ -533,7 +535,10 @@ export async function run(argv: string[], io: IO): Promise<number> {
   const changing = (cmd: Command): Command =>
     scoped(cmd)
       .addOption(
-        new Option('--tool <liste>', t('target tools, comma-separated: claude, codex, copilot, cursor, all')),
+        new Option(
+          '--tool <liste>',
+          t('target tools, comma-separated: claude, codex, copilot, cursor, opencode, all'),
+        ),
       )
       .addOption(new Option('--target <liste>', t('alias of --tool')).hideHelp())
       .option('-y, --yes', t('apply without asking for confirmation'))
@@ -549,7 +554,7 @@ export async function run(argv: string[], io: IO): Promise<number> {
       .option('--force', t('agree to overwrite or delete every edited file'))
       .option(
         '--legacy-skill-paths',
-        t('write skills to .github/skills and .cursor/skills instead of .agents/skills'),
+        t('write skills to .github/skills, .cursor/skills and .opencode/skills instead of .agents/skills'),
       );
   const withTool = <T extends ChangeOpts & { target?: string }>(o: T): T => {
     if (!o.tool && o.target) o.tool = o.target;

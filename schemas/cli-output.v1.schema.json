@@ -795,7 +795,8 @@
               "claude",
               "codex",
               "copilot",
-              "cursor"
+              "cursor",
+              "opencode"
             ]
           }
         },
@@ -840,7 +841,8 @@
               "claude",
               "codex",
               "copilot",
-              "cursor"
+              "cursor",
+              "opencode"
             ]
           }
         },
@@ -888,7 +890,8 @@
                     "claude",
                     "codex",
                     "copilot",
-                    "cursor"
+                    "cursor",
+                    "opencode"
                   ]
                 }
               }
@@ -936,7 +939,8 @@
               "kind": {
                 "enum": [
                   "mcp",
-                  "hooks"
+                  "hooks",
+                  "instructions"
                 ]
               },
               "action": {
@@ -986,7 +990,8 @@
                   "claude",
                   "codex",
                   "copilot",
-                  "cursor"
+                  "cursor",
+                  "opencode"
                 ]
               },
               "name": {

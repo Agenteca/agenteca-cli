@@ -1,6 +1,6 @@
 # ahub — the Agenteca CLI
 
-`ahub` installs and updates AI agent packages (skills, agents, commands, hooks, MCP servers) from git repositories, and makes them available in **Claude Code**, **Codex**, **GitHub Copilot** and **Cursor**.
+`ahub` installs and updates AI agent packages (skills, agents, commands, hooks, MCP servers) from git repositories, and makes them available in **Claude Code**, **Codex**, **GitHub Copilot**, **Cursor** and **OpenCode**.
 
 The package format is **OpenAPM** (`apm.yml`, `apm.lock.yaml`): a project managed by `ahub` stays readable by the `apm` tool, and the other way round.
 

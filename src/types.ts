@@ -57,7 +57,7 @@ export interface Envelope<T = unknown> {
   error: ErrorInfo | null;
 }
 
-export type Tool = 'claude' | 'codex' | 'copilot' | 'cursor';
+export type Tool = 'claude' | 'codex' | 'copilot' | 'cursor' | 'opencode';
 export type Severity = 'critical' | 'warning' | 'info';
 
 export interface FindingData {
@@ -114,7 +114,7 @@ export interface PlannedRemovalData {
 
 export interface ConfigFileData {
   path: string;
-  kind: 'mcp' | 'hooks';
+  kind: 'mcp' | 'hooks' | 'instructions';
   action: 'create' | 'update' | 'unchanged' | 'delete';
   changes: string[];
   conflicts: string[];

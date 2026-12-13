@@ -5,6 +5,12 @@ This project follows [Semantic Versioning](https://semver.org/) and the
 
 ## [Unreleased]
 
+## [0.2.3] - 2026-12-13
+
+### Fixed
+
+- Reading or installing a package from a large repository for the first time is much faster (with `@agenteca/core` 0.2.3): `ahub info pdf@agenteca` takes about 4 seconds instead of 75.
+
 ## [0.2.2] - 2026-12-13
 
 ### Added

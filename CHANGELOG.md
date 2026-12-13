@@ -5,6 +5,13 @@ This project follows [Semantic Versioning](https://semver.org/) and the
 
 ## [Unreleased]
 
+## [0.2.2] - 2026-12-13
+
+### Fixed
+
+- `ahub search` finds packages by their publisher (`ahub search anthropic`), with `@agenteca/core` 0.2.2.
+
+
 ## [0.2.1] - 2026-12-13
 
 ### Fixed

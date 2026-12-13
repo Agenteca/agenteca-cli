@@ -5,6 +5,13 @@ This project follows [Semantic Versioning](https://semver.org/) and the
 
 ## [Unreleased]
 
+## [0.2.1] - 2026-12-13
+
+### Fixed
+
+- `ahub search` lists the most relevant packages first (with `@agenteca/core` 0.2.1): `ahub search pdf` shows `pdf` before the packages that only mention PDF in their description.
+
+
 ## [0.2.0] - 2026-12-13
 
 ### Added

@@ -4,9 +4,9 @@
   "description": "ahub: installs and updates AI agent packages from git repositories into Claude Code, Codex, GitHub Copilot and Cursor.",
   "license": "Apache-2.0",
   "author": "Agenteca <agenteca@proton.me>",
-  "homepage": "https://github.com/agenteca/agenteca-cli#readme",
+  "homepage": "https://github.com/Agenteca/agenteca-cli#readme",
   "bugs": {
-    "url": "https://github.com/agenteca/agenteca-cli/issues"
+    "url": "https://github.com/Agenteca/agenteca-cli/issues"
   },
   "keywords": [
     "ai",
@@ -50,7 +50,7 @@
   ],
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/agenteca/agenteca-cli.git"
+    "url": "git+https://github.com/Agenteca/agenteca-cli.git"
   },
   "publishConfig": {
     "access": "public"

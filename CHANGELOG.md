@@ -5,6 +5,12 @@ This project follows [Semantic Versioning](https://semver.org/) and the
 
 ## [Unreleased]
 
+## [0.2.4] - 2026-12-13
+
+### Fixed
+
+- `ahub info` and `ahub search` show the description of an agent, prompt or instructions file taken from a folder of a larger repository (with `@agenteca/core` 0.2.4).
+
 ## [0.2.3] - 2026-12-13
 
 ### Fixed

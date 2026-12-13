@@ -7,17 +7,19 @@ This project follows [Semantic Versioning](https://semver.org/) and the
 
 ## [0.2.2] - 2026-12-13
 
+### Added
+
+- `bundle/ahub.cjs`: the whole command (with `@agenteca/core` and every dependency) in one CommonJS file, published with the package, with the license notices of what it includes. The VS Code and JetBrains extensions run it with their own Node.js, so their users install nothing else. It runs on Node.js 20 and later.
+
 ### Fixed
 
 - `ahub search` finds packages by their publisher (`ahub search anthropic`), with `@agenteca/core` 0.2.2.
-
 
 ## [0.2.1] - 2026-12-13
 
 ### Fixed
 
 - `ahub search` lists the most relevant packages first (with `@agenteca/core` 0.2.1): `ahub search pdf` shows `pdf` before the packages that only mention PDF in their description.
-
 
 ## [0.2.0] - 2026-12-13
 

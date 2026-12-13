@@ -1,6 +1,7 @@
 import { existsSync } from 'node:fs';
 import { readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
+import { AHUB_VERSION } from '@agenteca/core';
 import { afterAll, describe, expect, it } from 'vitest';
 import type {
   ChangeData,
@@ -24,7 +25,7 @@ describe('contrat JSON de ahub', () => {
       command: 'version',
       ok: true,
       error: null,
-      data: { schemaVersion: '1.0', version: '0.1.0' },
+      data: { schemaVersion: '1.0', version: AHUB_VERSION },
     });
     const init = await sb.json(['init', '--name', 'mon-projet', '--tool', 'claude,cursor']);
     expect(init.envelope.data).toMatchObject({

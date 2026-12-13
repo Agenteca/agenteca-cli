@@ -5,6 +5,8 @@ This project follows [Semantic Versioning](https://semver.org/) and the
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-13
+
 ### Added
 
 - OpenCode as a target tool (`--tool opencode`): agents, commands and instructions in `.opencode/`, MCP servers in `opencode.json`. The JSON contract lists `opencode` among the tools and `instructions` among the kinds of configuration files.

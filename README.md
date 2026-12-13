@@ -4,7 +4,7 @@
 
 The package format is **OpenAPM** (`apm.yml`, `apm.lock.yaml`): a project managed by `ahub` stays readable by the `apm` tool, and the other way round.
 
-> Status: 0.1.0, not yet published on npm. Until it is, the installation command below does not work: build the CLI from source (see "Development").
+> Status: 0.2.0. The official catalog, [agenteca.org](https://agenteca.org), is searched with no setup.
 
 ```bash
 npm install -g @agenteca/cli

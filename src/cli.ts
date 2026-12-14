@@ -12,6 +12,7 @@ import {
   hasBlocking,
   inferRegistryKind,
   inspectPackage,
+  inspectServedPackage,
   type InstallRequest,
   listInstalled,
   listOutdated,
@@ -315,7 +316,7 @@ export async function run(argv: string[], io: IO): Promise<number> {
   const resolveCatalogArg = async (
     arg: string,
     ctx: ProjectContext,
-  ): Promise<{ ref: DepRef; webUrl?: string }> => {
+  ): Promise<{ ref: DepRef; webUrl?: string; apiUrl?: string; version?: string }> => {
     const parsed = parseCliPackageArg(arg);
     if (parsed.type === 'dep') return { ref: parseDepString(parsed.dep) };
     const registries = await registriesInUse();
@@ -354,10 +355,60 @@ export async function run(argv: string[], io: IO): Promise<number> {
         ]),
       );
     }
+    const entry = matches[0]!;
     return {
-      ref: parseDepString(matches[0]!.source),
-      ...(matches[0]!.webUrl ? { webUrl: matches[0]!.webUrl } : {}),
+      ref: parseDepString(entry.source),
+      ...(entry.webUrl ? { webUrl: entry.webUrl } : {}),
+      ...(entry.apiUrl ? { apiUrl: entry.apiUrl } : {}),
+      ...(entry.version ? { version: entry.version } : {}),
     };
+  };
+
+  /**
+   * A package of an Agenteca server, read from the files that the server indexed for its version:
+   * no clone, so it shows at once, with the same analysis and the same local scan as with git.
+   * Undefined on any problem (an older server, the network): the caller then reads it with git.
+   */
+  const readServed = async (
+    apiUrl: string,
+    version: string,
+    dep: string,
+    includeText: boolean,
+  ): Promise<Awaited<ReturnType<typeof inspectPackage>> | undefined> => {
+    try {
+      const get = fetchWithDeadline(15_000);
+      const base = `${apiUrl}/versions/${encodeURIComponent(version)}`;
+      const headers = { accept: 'application/json' };
+      const [detail, listing] = await Promise.all([
+        get(base, { headers }),
+        get(`${base}/files`, { headers }),
+      ]);
+      if (!detail.ok || !listing.ok) return undefined;
+      const d = (await detail.json()) as { commit?: unknown; treeSha256?: unknown };
+      const body = (await listing.json()) as { files?: unknown };
+      if (!Array.isArray(body.files) || body.files.length === 0) return undefined;
+      const files = body.files as Array<{ path?: unknown; size?: unknown; content?: unknown }>;
+      if (
+        !files.every(
+          (f) =>
+            typeof f.path === 'string' &&
+            typeof f.size === 'number' &&
+            (f.content === null || typeof f.content === 'string'),
+        )
+      )
+        return undefined;
+      return await inspectServedPackage(
+        dep,
+        files as Array<{ path: string; size: number; content: string | null }>,
+        {
+          ...(typeof d.commit === 'string' ? { commit: d.commit } : {}),
+          ...(typeof d.treeSha256 === 'string' ? { treeSha256: d.treeSha256 } : {}),
+        },
+        { includeText },
+      );
+    } catch {
+      return undefined;
+    }
   };
 
   /**
@@ -713,8 +764,12 @@ export async function run(argv: string[], io: IO): Promise<number> {
     .action((pkg: string, opts: CommonOpts & { files?: boolean }) =>
       exec<InfoData>('info', opts, async () => {
         const ctx = contextFor(opts);
-        const { ref, webUrl } = await resolveCatalogArg(pkg, ctx);
-        const i = await inspectPackage(ctx, canonicalDepString(ref), { includeText: opts.files === true });
+        const { ref, webUrl, apiUrl, version } = await resolveCatalogArg(pkg, ctx);
+        const dep = canonicalDepString(ref);
+        const includeText = opts.files === true;
+        const i =
+          (apiUrl && version ? await readServed(apiUrl, version, dep, includeText) : undefined) ??
+          (await inspectPackage(ctx, dep, { includeText }));
         const s = i.summary;
         const data: InfoData = {
           dep: i.dep,

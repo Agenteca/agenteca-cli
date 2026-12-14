@@ -1,16 +1,35 @@
 import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import type { RegistryListData, SearchData } from '../src/types.js';
+import type { InfoData, RegistryListData, SearchData } from '../src/types.js';
 import { cleanupTmp, sandbox } from './helpers.js';
 
 let server: Server;
 let url = '';
 beforeAll(async () => {
   // A minimal Agenteca server: the package list of GET /api/v1/packages.
+  // The version of a package and its files: what ahub reads to show it without git.
+  const COMMIT = 'c'.repeat(40);
+  const SKILL = '---\nname: review\ndescription: Reviews a diff.\n---\nRead the diff.\n';
   server = createServer((req, res) => {
     res.setHeader('content-type', 'application/json');
-    if (!req.url?.startsWith('/api/v1/packages')) {
+    if (req.url === '/api/v1/packages/1/versions/1.0.0') {
+      res.end(JSON.stringify({ version: '1.0.0', commit: COMMIT, treeSha256: 'sha256:abc' }));
+      return;
+    }
+    if (req.url === '/api/v1/packages/1/versions/1.0.0/files') {
+      res.end(
+        JSON.stringify({
+          files: [
+            { path: 'apm.yml', size: 30, content: 'name: code-review\nversion: 1.0.0\n' },
+            { path: '.apm/skills/review/SKILL.md', size: SKILL.length, content: SKILL },
+            { path: 'logo.png', size: 2048, content: null },
+          ],
+        }),
+      );
+      return;
+    }
+    if (!req.url?.startsWith('/api/v1/packages?')) {
       res.statusCode = 404;
       res.end('{}');
       return;
@@ -19,6 +38,7 @@ beforeAll(async () => {
       JSON.stringify({
         items: [
           {
+            id: 1,
             name: 'code-review',
             source: 'acme/code-review#v1.0.0',
             description: 'Reviews a diff',
@@ -28,6 +48,7 @@ beforeAll(async () => {
             stars: 1234,
             rating: { average: 4.5, count: 12 },
           },
+          { id: 2, name: 'legacy', source: 'acme/legacy#v1.0.0', latestVersion: '1.0.0' },
         ],
       }),
     );
@@ -72,5 +93,39 @@ describe('official catalog', () => {
     const on = await sb.json(['registry', 'add', url]);
     expect(on.envelope.data).toEqual({ name: 'agenteca', url, kind: 'server', builtIn: true });
     expect((await sb.json<RegistryListData>(['registry', 'list'])).envelope.data!.registries).toHaveLength(1);
+  });
+
+  it('shows a package of the catalog from the files its server indexed, with no git', async () => {
+    // No mirror and no network: the repository acme/code-review cannot be cloned.
+    const sb = await sandbox({}, { AHUB_DEFAULT_REGISTRY: url });
+    const info = await sb.json<InfoData>(['info', 'code-review', '--files']);
+    expect(info.envelope.ok).toBe(true);
+    expect(info.envelope.data).toMatchObject({
+      name: 'code-review',
+      version: '1.0.0',
+      dep: 'acme/code-review#v1.0.0',
+      commit: 'c'.repeat(40),
+      webUrl: 'https://agenteca.example/packages/1',
+      contents: { skills: ['review'] },
+      scan: { blocked: false },
+    });
+    expect(info.envelope.data!.files).toEqual([
+      {
+        path: '.apm/skills/review/SKILL.md',
+        size: expect.any(Number),
+        text: expect.stringContaining('Read the diff.'),
+      },
+      { path: 'apm.yml', size: 30, text: 'name: code-review\nversion: 1.0.0\n' },
+      { path: 'logo.png', size: 2048 },
+    ]);
+  });
+
+  it('reads with git when the server does not serve the files', async () => {
+    const sb = await sandbox({}, { AHUB_DEFAULT_REGISTRY: url });
+    // Package 2 has no version on the server (an older server, for instance): ahub falls back to
+    // git, which cannot reach the repository in this test.
+    const info = await sb.json<InfoData>(['info', 'legacy']);
+    expect(info.envelope.ok).toBe(false);
+    expect(info.envelope.error!.code).toMatch(/GIT_FAILED|RESOLUTION_FAILED/);
   });
 });

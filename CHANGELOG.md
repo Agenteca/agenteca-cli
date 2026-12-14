@@ -5,6 +5,10 @@ This project follows [Semantic Versioning](https://semver.org/) and the
 
 ## [Unreleased]
 
+### Changed
+
+- `ahub info <name>` reads a package of an Agenteca catalog from the files its server indexed (`GET …/versions/<version>/files`), with the same analysis and the same local security scan, instead of cloning its repository: the page of a package shows in well under a second instead of several. With an older server or no network, it reads the package with git as before. Installing still resolves packages with git and shows the plan first.
+
 ## [0.2.4] - 2026-12-13
 
 ### Fixed

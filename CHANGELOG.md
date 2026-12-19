@@ -5,6 +5,11 @@ This project follows [Semantic Versioning](https://semver.org/) and the
 
 ## [Unreleased]
 
+### Added
+
+- `--tool` accepts ten new tools: `antigravity` (Antigravity), `codebuddy` (CodeBuddy), `deepseek` (DeepSeek Harness, skills only), `gemini` (Gemini CLI), `kimi` (Kimi Code), `mistral` (Mistral Vibe), `qoder` (Qoder), `qwen` (Qwen Code), `trae` (TRAE) and `zcode` (ZCode). They are detected from their folders (`.gemini`, `.vibe`, `.kimi-code`, `.qwen`…), like the others.
+- JSON contract: the same values in the `tool` enumerations (`schemaVersion` unchanged: new values only).
+
 ## [0.3.0] - 2026-12-19
 
 ### Added

@@ -46,6 +46,7 @@ import {
   setLocale,
   summarizeFindings,
   SUPPORTED_TARGETS,
+  TARGET_LABELS,
   type Target,
   toSarif,
 } from '@agenteca/core';
@@ -571,7 +572,9 @@ export async function run(argv: string[], io: IO): Promise<number> {
 
   const program = new Command('ahub')
     .description(
-      t('Catalog and manager of AI agents for Claude Code, Codex, GitHub Copilot, Cursor and OpenCode'),
+      t('Catalog and manager of AI agents for coding assistants: {0}', [
+        Object.values(TARGET_LABELS).join(', '),
+      ]),
     )
     .version(CLI_VERSION, '-V, --version', t('show the version'))
     .helpOption('-h, --help', t('show help'))
@@ -601,7 +604,7 @@ export async function run(argv: string[], io: IO): Promise<number> {
       .addOption(
         new Option(
           '--tool <liste>',
-          t('target tools, comma-separated: claude, codex, copilot, cursor, opencode, all'),
+          t('target tools, comma-separated: {0}, all', [SUPPORTED_TARGETS.join(', ')]),
         ),
       )
       .addOption(new Option('--target <liste>', t('alias of --tool')).hideHelp())
@@ -618,7 +621,9 @@ export async function run(argv: string[], io: IO): Promise<number> {
       .option('--force', t('agree to overwrite or delete every edited file'))
       .option(
         '--legacy-skill-paths',
-        t('write skills to .github/skills, .cursor/skills and .opencode/skills instead of .agents/skills'),
+        t(
+          'write skills to the folder of each tool (.github/skills, .cursor/skills, .qwen/skills…) instead of .agents/skills',
+        ),
       );
   const withTool = <T extends ChangeOpts & { target?: string }>(o: T): T => {
     if (!o.tool && o.target) o.tool = o.target;

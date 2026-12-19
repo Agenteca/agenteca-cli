@@ -914,7 +914,17 @@
               "codex",
               "copilot",
               "cursor",
-              "opencode"
+              "opencode",
+              "antigravity",
+              "codebuddy",
+              "deepseek",
+              "gemini",
+              "kimi",
+              "mistral",
+              "qoder",
+              "qwen",
+              "trae",
+              "zcode"
             ]
           }
         },
@@ -960,7 +970,17 @@
               "codex",
               "copilot",
               "cursor",
-              "opencode"
+              "opencode",
+              "antigravity",
+              "codebuddy",
+              "deepseek",
+              "gemini",
+              "kimi",
+              "mistral",
+              "qoder",
+              "qwen",
+              "trae",
+              "zcode"
             ]
           }
         },
@@ -1009,7 +1029,17 @@
                     "codex",
                     "copilot",
                     "cursor",
-                    "opencode"
+                    "opencode",
+                    "antigravity",
+                    "codebuddy",
+                    "deepseek",
+                    "gemini",
+                    "kimi",
+                    "mistral",
+                    "qoder",
+                    "qwen",
+                    "trae",
+                    "zcode"
                   ]
                 }
               }
@@ -1109,7 +1139,17 @@
                   "codex",
                   "copilot",
                   "cursor",
-                  "opencode"
+                  "opencode",
+                  "antigravity",
+                  "codebuddy",
+                  "deepseek",
+                  "gemini",
+                  "kimi",
+                  "mistral",
+                  "qoder",
+                  "qwen",
+                  "trae",
+                  "zcode"
                 ]
               },
               "name": {

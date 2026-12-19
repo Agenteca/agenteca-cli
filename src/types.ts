@@ -59,7 +59,22 @@ export interface Envelope<T = unknown> {
   error: ErrorInfo | null;
 }
 
-export type Tool = 'claude' | 'codex' | 'copilot' | 'cursor' | 'opencode';
+export type Tool =
+  | 'claude'
+  | 'codex'
+  | 'copilot'
+  | 'cursor'
+  | 'opencode'
+  | 'antigravity'
+  | 'codebuddy'
+  | 'deepseek'
+  | 'gemini'
+  | 'kimi'
+  | 'mistral'
+  | 'qoder'
+  | 'qwen'
+  | 'trae'
+  | 'zcode';
 export type Severity = 'critical' | 'warning' | 'info';
 
 export interface FindingData {

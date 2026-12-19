@@ -5,6 +5,8 @@ This project follows [Semantic Versioning](https://semver.org/) and the
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-19
+
 ### Added
 
 - `ahub login`, `ahub whoami`, `ahub logout`: sign in to an Agenteca server with a code entered on GitHub (device flow of the server's GitHub app); the tokens are kept in `credentials.json` next to the settings, readable by the user only, and never shown.

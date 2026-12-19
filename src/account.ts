@@ -1,0 +1,375 @@
+/**
+ * Sign-in to an Agenteca server and publication of a repository (`ahub login`, `logout`, `whoami`,
+ * `publish`). The command line signs in with the device flow of the server's GitHub app: the user
+ * enters a code on GitHub, no password goes through ahub. The Agenteca token and the GitHub token
+ * are kept in `credentials.json`, next to the settings of ahub, readable by the user only.
+ */
+import { chmod, mkdir, readFile, writeFile } from 'node:fs/promises';
+import path from 'node:path';
+import { configPath, git } from '@agenteca/core';
+import { t } from './i18n.js';
+import type { ErrorCode, FindingData, PublishData } from './types.js';
+
+/** An error of the command line itself, with a code of the JSON contract. */
+export class CliError extends Error {
+  constructor(
+    readonly code: ErrorCode,
+    message: string,
+    readonly details?: unknown,
+  ) {
+    super(message);
+  }
+}
+
+// --- Stored sign-ins -----------------------------------------------------------
+
+export interface Credential {
+  /** API token of the Agenteca server (named `ahub` in the account). */
+  token: string;
+  /** GitHub token from the device flow: proves, at each publication, that the user maintains the repository. */
+  githubToken: string;
+  login: string;
+  savedAt: string;
+}
+
+interface CredentialsFile {
+  registries: Record<string, Credential>;
+}
+
+export function credentialsPath(env: NodeJS.ProcessEnv): string {
+  return path.join(path.dirname(configPath(env)), 'credentials.json');
+}
+
+const key = (url: string): string => url.replace(/\/+$/, '').toLowerCase();
+
+async function loadCredentials(env: NodeJS.ProcessEnv): Promise<CredentialsFile> {
+  try {
+    const data = JSON.parse(await readFile(credentialsPath(env), 'utf8')) as Partial<CredentialsFile>;
+    return { registries: typeof data.registries === 'object' && data.registries ? data.registries : {} };
+  } catch {
+    return { registries: {} };
+  }
+}
+
+async function saveCredentials(env: NodeJS.ProcessEnv, data: CredentialsFile): Promise<void> {
+  const file = credentialsPath(env);
+  await mkdir(path.dirname(file), { recursive: true });
+  await writeFile(file, JSON.stringify(data, null, 2) + '\n', { mode: 0o600 });
+  // writeFile keeps the mode of a file that already exists.
+  await chmod(file, 0o600).catch(() => undefined);
+}
+
+export async function credentialFor(env: NodeJS.ProcessEnv, url: string): Promise<Credential | undefined> {
+  return (await loadCredentials(env)).registries[key(url)];
+}
+
+export async function storeCredential(env: NodeJS.ProcessEnv, url: string, c: Credential): Promise<void> {
+  const data = await loadCredentials(env);
+  data.registries[key(url)] = c;
+  await saveCredentials(env, data);
+}
+
+export async function forgetCredential(env: NodeJS.ProcessEnv, url: string): Promise<boolean> {
+  const data = await loadCredentials(env);
+  if (!data.registries[key(url)]) return false;
+  delete data.registries[key(url)];
+  await saveCredentials(env, data);
+  return true;
+}
+
+// --- Requests to the server ----------------------------------------------------------
+
+interface Answer<T> {
+  status: number;
+  body: T & { error?: { code?: string; message?: string } };
+}
+
+async function call<T>(
+  fetchFn: typeof fetch,
+  url: string,
+  init: { method?: string; token?: string; json?: unknown; form?: Record<string, string> } = {},
+): Promise<Answer<T>> {
+  const headers: Record<string, string> = { accept: 'application/json', 'user-agent': 'ahub' };
+  if (init.token) headers.authorization = `Bearer ${init.token}`;
+  let body: string | undefined;
+  if (init.json !== undefined) {
+    headers['content-type'] = 'application/json';
+    body = JSON.stringify(init.json);
+  } else if (init.form) {
+    headers['content-type'] = 'application/x-www-form-urlencoded';
+    body = new URLSearchParams(init.form).toString();
+  }
+  let res: Response;
+  try {
+    res = await fetchFn(url, {
+      method: init.method ?? (body ? 'POST' : 'GET'),
+      headers,
+      ...(body ? { body } : {}),
+    });
+  } catch (e) {
+    throw new CliError(
+      'REGISTRY_FAILED',
+      t('{0} unreachable: {1}', [new URL(url).host, e instanceof Error ? e.message : String(e)]),
+    );
+  }
+  const parsed = (await res.json().catch(() => ({}))) as Answer<T>['body'];
+  return { status: res.status, body: parsed };
+}
+
+const serverMessage = (a: Answer<unknown>): string =>
+  a.body.error?.message ?? t('HTTP response {0}', [a.status]);
+
+// --- Sign-in with a code -------------------------------------------------------------
+
+interface Providers {
+  github: { clientId: string; deviceCodeUrl?: string; accessTokenUrl?: string } | null;
+}
+
+export interface DeviceCode {
+  userCode: string;
+  verificationUri: string;
+}
+
+/**
+ * Signs in with the device flow of the server's GitHub app: shows a code to enter on GitHub, waits
+ * for the user's agreement, then exchanges the GitHub token for an Agenteca token.
+ */
+export async function deviceLogin(
+  base: string,
+  fetchFn: typeof fetch,
+  show: (code: DeviceCode) => void,
+  sleep: (ms: number) => Promise<void> = (ms) => new Promise((r) => setTimeout(r, ms)),
+): Promise<Credential> {
+  const providers = await call<Providers>(fetchFn, `${base}/api/v1/auth/providers`);
+  const gh = providers.status === 200 ? providers.body.github : null;
+  if (!gh?.deviceCodeUrl || !gh.accessTokenUrl)
+    throw new CliError(
+      'UNSUPPORTED',
+      t('{0} does not offer sign-in with GitHub from the command line', [base]),
+    );
+  const start = await call<{
+    device_code?: string;
+    user_code?: string;
+    verification_uri?: string;
+    expires_in?: number;
+    interval?: number;
+    error?: string;
+  }>(fetchFn, gh.deviceCodeUrl, { form: { client_id: gh.clientId, scope: '' } });
+  const s = start.body as Record<string, unknown>;
+  if (start.status !== 200 || typeof s.device_code !== 'string' || typeof s.user_code !== 'string')
+    throw new CliError(
+      'UNSUPPORTED',
+      s.error === 'device_flow_disabled'
+        ? t('sign-in with a code is not turned on for the GitHub app of {0}', [base])
+        : t('GitHub did not give a sign-in code ({0})', [String(s.error ?? start.status)]),
+    );
+  show({
+    userCode: s.user_code,
+    verificationUri: String(s.verification_uri ?? 'https://github.com/login/device'),
+  });
+  let interval = typeof s.interval === 'number' ? s.interval : 5;
+  const deadline = Date.now() + (typeof s.expires_in === 'number' ? s.expires_in : 900) * 1000;
+  let githubToken: string | undefined;
+  while (!githubToken) {
+    if (Date.now() > deadline)
+      throw new CliError('AUTH_REQUIRED', t('the code expired: run "ahub login" again'));
+    await sleep(interval * 1000);
+    const poll = await call<Record<string, unknown>>(fetchFn, gh.accessTokenUrl, {
+      form: {
+        client_id: gh.clientId,
+        device_code: s.device_code,
+        grant_type: 'urn:ietf:params:oauth:grant-type:device_code',
+      },
+    });
+    const p = poll.body as Record<string, unknown>;
+    if (typeof p.access_token === 'string') githubToken = p.access_token;
+    else if (p.error === 'authorization_pending') continue;
+    else if (p.error === 'slow_down') interval = typeof p.interval === 'number' ? p.interval : interval + 5;
+    else if (p.error === 'expired_token')
+      throw new CliError('AUTH_REQUIRED', t('the code expired: run "ahub login" again'));
+    else if (p.error === 'access_denied')
+      throw new CliError('AUTH_REQUIRED', t('sign-in cancelled on GitHub'));
+    else
+      throw new CliError(
+        'AUTH_REQUIRED',
+        t('GitHub refused the sign-in ({0})', [String(p.error ?? poll.status)]),
+      );
+  }
+  const session = await call<{ token?: string; user?: { login?: string | null } }>(
+    fetchFn,
+    `${base}/api/v1/auth/github/token`,
+    { json: { accessToken: githubToken } },
+  );
+  if (session.status !== 200 || typeof session.body.token !== 'string')
+    throw new CliError('AUTH_REQUIRED', t('{0} refused the sign-in: {1}', [base, serverMessage(session)]));
+  return {
+    token: session.body.token,
+    githubToken,
+    login: session.body.user?.login ?? '',
+    savedAt: new Date().toISOString(),
+  };
+}
+
+/** The account of a stored sign-in, as the server sees it now. */
+export async function whoami(base: string, cred: Credential, fetchFn: typeof fetch): Promise<string> {
+  const me = await call<{ login?: string | null; email?: string }>(fetchFn, `${base}/api/v1/me`, {
+    token: cred.token,
+  });
+  if (me.status === 401)
+    throw new CliError('AUTH_REQUIRED', t('the sign-in to {0} is no longer valid: run "ahub login"', [base]));
+  if (me.status !== 200) throw new CliError('REGISTRY_FAILED', serverMessage(me));
+  return me.body.login ?? cred.login;
+}
+
+/** Closes the session on the server (the token is revoked); the local copy is removed by the caller. */
+export async function revoke(base: string, cred: Credential, fetchFn: typeof fetch): Promise<void> {
+  await call(fetchFn, `${base}/api/v1/auth/logout`, { method: 'POST', token: cred.token }).catch(
+    () => undefined,
+  );
+}
+
+// --- Publication ------------------------------------------------------------------------
+
+/** owner/repo of the `origin` remote of a folder on GitHub, or its URL for another host. */
+export async function originSource(cwd: string): Promise<string | undefined> {
+  let url: string;
+  try {
+    url = (await git(['-C', cwd, 'remote', 'get-url', 'origin'])).trim();
+  } catch {
+    return undefined;
+  }
+  const gh =
+    /^(?:https:\/\/github\.com\/|git@github\.com:|ssh:\/\/git@github\.com\/)([^/]+)\/([^/]+?)(?:\.git)?\/?$/.exec(
+      url,
+    );
+  if (gh) return `${gh[1]}/${gh[2]}`;
+  return /^https:\/\//.test(url) ? url : undefined;
+}
+
+export interface PublishRequest {
+  source: string;
+  name?: string;
+  tools?: string[];
+  tags?: string[];
+}
+
+type Contents = Record<string, unknown[] | number>;
+const count = (v: unknown[] | number | undefined): number => (Array.isArray(v) ? v.length : (v ?? 0));
+const counts = (c: Contents | undefined) => ({
+  skills: count(c?.skills),
+  agents: count(c?.agents),
+  commands: count(c?.commands),
+  instructions: count(c?.instructions),
+  hooks: count(c?.hooks),
+  mcpServers: count(c?.mcpServers),
+});
+
+interface Preview {
+  name: string;
+  nameAvailable: boolean;
+  listedAs: { id: number; name: string } | null;
+  source: string;
+  description: string | null;
+  license: string | null;
+  tools: string[];
+  latestVersion: string;
+  scanBlocked: boolean;
+  findings: FindingData[];
+  contents: Contents;
+}
+
+interface Published {
+  package: {
+    name: string;
+    source: string;
+    description: string | null;
+    license: string | null;
+    tools: string[];
+    latestVersion: string | null;
+    status: 'published' | 'pending' | 'blocked' | 'removed';
+    scan: 'clean' | 'warnings' | 'blocked';
+    contents: Contents;
+    webUrl?: string;
+  };
+}
+
+/**
+ * Sends the repository to the server: first the GitHub token again (the server keeps it an hour to
+ * check that the user maintains the repository), then the package, as a preview or for real.
+ */
+export async function publishRequest(
+  base: string,
+  registry: string,
+  cred: Credential,
+  req: PublishRequest,
+  dryRun: boolean,
+  fetchFn: typeof fetch,
+): Promise<PublishData> {
+  const access = await call(fetchFn, `${base}/api/v1/auth/github/token`, {
+    method: 'PUT',
+    token: cred.token,
+    json: { accessToken: cred.githubToken },
+  });
+  if (access.status === 401 || access.status === 403)
+    throw new CliError(
+      'AUTH_REQUIRED',
+      t('sign in to {0} again: "ahub login" ({1})', [base, serverMessage(access)]),
+    );
+  if (access.status !== 200) throw new CliError('REGISTRY_FAILED', serverMessage(access));
+  const res = await call<Preview & Published>(fetchFn, `${base}/api/v1/packages`, {
+    token: cred.token,
+    json: {
+      source: req.source,
+      ...(req.name ? { name: req.name } : {}),
+      ...(req.tools?.length ? { tools: req.tools } : {}),
+      ...(req.tags?.length ? { tags: req.tags } : {}),
+      ...(dryRun ? { dryRun: true } : {}),
+    },
+  });
+  if (res.status === 401)
+    throw new CliError(
+      'AUTH_REQUIRED',
+      t('sign in to {0} again: "ahub login" ({1})', [base, serverMessage(res)]),
+    );
+  if (res.status !== 200 && res.status !== 201)
+    throw new CliError('PUBLISH_REFUSED', serverMessage(res), {
+      status: res.status,
+      code: res.body.error?.code,
+    });
+  const common = { registry, url: base };
+  if (dryRun) {
+    const p = res.body as Preview;
+    return {
+      ...common,
+      published: false,
+      name: p.name,
+      nameAvailable: p.nameAvailable,
+      update: p.listedAs !== null,
+      source: p.source,
+      description: p.description,
+      license: p.license,
+      tools: p.tools,
+      version: p.latestVersion,
+      contents: counts(p.contents),
+      scan: { blocked: p.scanBlocked, findings: p.findings ?? [] },
+    };
+  }
+  const pkg = (res.body as Published).package;
+  return {
+    ...common,
+    published: true,
+    name: pkg.name,
+    nameAvailable: true,
+    // The server answers the same for a new package and for one read again: the preview tells.
+    update: false,
+    source: pkg.source,
+    description: pkg.description,
+    license: pkg.license,
+    tools: pkg.tools,
+    version: pkg.latestVersion,
+    contents: counts(pkg.contents),
+    scan: { blocked: pkg.scan === 'blocked', findings: [] },
+    status: pkg.status,
+    ...(pkg.webUrl ? { webUrl: pkg.webUrl } : {}),
+  };
+}

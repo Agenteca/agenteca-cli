@@ -1,11 +1,13 @@
 import { execFile } from 'node:child_process';
 import type {
+  AccountData,
   ConfigData,
   ChangeData,
   Envelope,
   InfoData,
   ListData,
   OutdatedData,
+  PublishData,
   RegistryListData,
   ScanCommandData,
   SearchData,
@@ -168,5 +170,29 @@ export class AhubClient {
     o: ChangeOptions = {},
   ): Promise<Envelope<ChangeData>> {
     return this.run([kind, ...packages, '--yes', '--expect-plan', planHash, ...this.changeArgs(o)]);
+  }
+
+  /** The account `ahub login` signed in with, on an Agenteca server (`AUTH_REQUIRED` if none). */
+  whoami(o: { registry?: string } = {}): Promise<Envelope<AccountData>> {
+    return this.run(o.registry ? ['whoami', '--registry', o.registry] : ['whoami']);
+  }
+
+  /**
+   * Adds a repository the user maintains to an Agenteca catalog: with `dryRun`, only what would be
+   * published; otherwise publishes it (`--yes`: the caller has shown the preview and has the user's
+   * agreement). With no source, the GitHub origin of the working folder.
+   */
+  publish(
+    source: string | undefined,
+    o: { registry?: string; name?: string; tools?: Tool[]; tags?: string[]; dryRun?: boolean } = {},
+  ): Promise<Envelope<PublishData>> {
+    const a = ['publish'];
+    if (source) a.push(source);
+    if (o.registry) a.push('--registry', o.registry);
+    if (o.name) a.push('--name', o.name);
+    if (o.tools?.length) a.push('--tool', o.tools.join(','));
+    if (o.tags?.length) a.push('--tag', o.tags.join(','));
+    a.push(o.dryRun ? '--dry-run' : '--yes');
+    return this.run(a);
   }
 }

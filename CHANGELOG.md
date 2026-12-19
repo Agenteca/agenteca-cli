@@ -5,6 +5,12 @@ This project follows [Semantic Versioning](https://semver.org/) and the
 
 ## [Unreleased]
 
+### Added
+
+- `ahub login`, `ahub whoami`, `ahub logout`: sign in to an Agenteca server with a code entered on GitHub (device flow of the server's GitHub app); the tokens are kept in `credentials.json` next to the settings, readable by the user only, and never shown.
+- `ahub publish [owner/repo]`: adds a repository the user maintains to the catalog, or reads it again; shows what would be published first and asks (or `--dry-run`, `--yes`). Default source: the GitHub origin of the current folder.
+- JSON contract 1.1: `AUTH_REQUIRED` and `PUBLISH_REFUSED` errors, `accountData` and `publishData`.
+
 ## [0.2.5] - 2026-12-14
 
 ### Changed

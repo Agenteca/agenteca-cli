@@ -4,6 +4,7 @@ import type {
   InfoData,
   ListData,
   OutdatedData,
+  PublishData,
   RegistryListData,
   ScanData,
   SearchData,
@@ -251,4 +252,53 @@ export function registries(data: RegistryListData): string {
     [t('NAME'), t('TYPE'), 'URL'],
     ...data.registries.map((r) => [r.builtIn ? t('{0} (official)', [r.name]) : r.name, r.kind, r.url]),
   ]);
+}
+
+/** A repository to publish, or just published. */
+export function publish(data: PublishData): string {
+  const lines = [`${data.name}${data.version ? ` ${data.version}` : ''}  (${data.source})`];
+  if (data.description) lines.push(data.description);
+  const facts = [
+    data.tools.length > 0 ? t('works with: {0}', [data.tools.join(', ')]) : '',
+    data.license ? t('License: {0}', [data.license]) : '',
+  ].filter(Boolean);
+  if (facts.length > 0) lines.push(facts.join(' · '));
+  const c = data.contents;
+  const parts = [
+    [c.skills, t('skill(s)')],
+    [c.agents, t('agent(s)')],
+    [c.commands, t('command(s)')],
+    [c.instructions, t('instruction(s)')],
+    [c.hooks, t('hook(s)')],
+    [c.mcpServers, t('MCP server(s)')],
+  ]
+    .filter(([n]) => (n as number) > 0)
+    .map(([n, label]) => `${n} ${label}`);
+  if (parts.length > 0) lines.push(t('Contents: {0}', [parts.join(', ')]));
+  if (data.scan.blocked)
+    lines.push(
+      t(
+        'Security scan: every version is blocked; the package would be visible only to you, with the findings.',
+      ),
+    );
+  for (const f of data.scan.findings)
+    lines.push(`  [${f.severity}] ${f.ruleId} ${f.path}:${f.line} — ${f.message}`);
+  if (!data.published) {
+    if (data.update) lines.push(t('Already in the catalog: publishing reads the repository again.'));
+    else if (!data.nameAvailable)
+      lines.push(t('The name "{0}" is taken in this catalog: choose another with --name.', [data.name]));
+    return lines.join('\n');
+  }
+  lines.push(
+    '',
+    data.status === 'published'
+      ? t('Published on {0}.', [data.registry])
+      : data.status === 'blocked'
+        ? t('Added to {0}, but blocked by the security scan: only you see it, with the findings.', [
+            data.registry,
+          ])
+        : t('Added to {0}, waiting for a validation.', [data.registry]),
+  );
+  if (data.webUrl) lines.push(data.webUrl);
+  return lines.join('\n');
 }

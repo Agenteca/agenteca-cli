@@ -54,8 +54,21 @@ import { existsSync } from 'node:fs';
 import { lstat, mkdir, readdir, readFile, writeFile } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import path from 'node:path';
+import {
+  CliError,
+  credentialFor,
+  deviceLogin,
+  forgetCredential,
+  originSource,
+  publishRequest,
+  revoke,
+  storeCredential,
+  whoami,
+} from './account.js';
 import * as render from './render.js';
 import {
+  type AccountData,
+  type PublishData,
   type ChangeData,
   type ConfigData,
   type Envelope,
@@ -279,7 +292,7 @@ export async function run(argv: string[], io: IO): Promise<number> {
       emit(command, opts.json === true, await fn());
     } catch (e) {
       const error: ErrorInfo =
-        e instanceof AhubError
+        e instanceof AhubError || e instanceof CliError
           ? {
               code: e.code as ErrorCode,
               message: e.message,
@@ -984,6 +997,174 @@ export async function run(argv: string[], io: IO): Promise<number> {
             : JSON.stringify(out.json, null, 2),
         };
       }),
+    );
+
+  // --- Account and publication ------------------------------------------------------
+
+  /** An Agenteca server among the registries in use: the one named, or the official catalog. */
+  const serverRegistry = async (name: string | undefined): Promise<{ name: string; url: string }> => {
+    const servers = (await registriesInUse()).filter((r) => r.kind === 'server');
+    const found = name
+      ? servers.find((r) => r.name === name)
+      : (servers.find((r) => r.name === DEFAULT_REGISTRY_NAME) ?? servers[0]);
+    if (!found)
+      throw new CliError(
+        'USAGE',
+        name
+          ? t('no Agenteca server among the registries named "{0}"', [name])
+          : t('no Agenteca server among the registries: "ahub registry add <url>"'),
+      );
+    return { name: found.name, url: found.url.replace(/\/+$/, '') };
+  };
+  const signedInTo = async (reg: { url: string }) => {
+    const cred = await credentialFor(io.env, reg.url);
+    if (!cred) throw new CliError('AUTH_REQUIRED', t('not signed in to {0}: run "ahub login"', [reg.url]));
+    return cred;
+  };
+  const registryOption = (cmd: Command): Command =>
+    cmd.option('--registry <name>', t('Agenteca server to use (default: the official catalog)'));
+  const list = (value: string | undefined): string[] =>
+    (value ?? '')
+      .split(',')
+      .map((x) => x.trim())
+      .filter(Boolean);
+
+  registryOption(
+    common(
+      program
+        .command('login')
+        .description(t('sign in to an Agenteca server with your GitHub account, to publish packages')),
+    ),
+  ).action((opts: CommonOpts & { registry?: string }) =>
+    exec<AccountData>('login', opts, async () => {
+      // The code to enter on GitHub has to be read before the command ends: not for --json.
+      if (opts.json)
+        throw new CliError(
+          'USAGE',
+          t('"ahub login" shows a code to enter on GitHub: run it in a terminal, without --json'),
+        );
+      const reg = await serverRegistry(opts.registry);
+      // The device flow can take minutes: no deadline here.
+      const cred = await deviceLogin(reg.url, fetch, ({ userCode, verificationUri }) =>
+        io.err(
+          `${t('To sign in, open {0} and enter the code {1}', [verificationUri, userCode])}\n${t('Waiting for your agreement on GitHub…')}\n`,
+        ),
+      );
+      await storeCredential(io.env, reg.url, cred);
+      return {
+        data: { registry: reg.name, url: reg.url, login: cred.login, signedIn: true },
+        human: t('Signed in to {0} as @{1}.', [reg.url, cred.login]),
+      };
+    }),
+  );
+
+  registryOption(
+    common(program.command('whoami').description(t('show the account ahub is signed in with'))),
+  ).action((opts: CommonOpts & { registry?: string }) =>
+    exec<AccountData>('whoami', opts, async () => {
+      const reg = await serverRegistry(opts.registry);
+      const login = await whoami(reg.url, await signedInTo(reg), fetchWithDeadline(15_000));
+      return {
+        data: { registry: reg.name, url: reg.url, login, signedIn: true },
+        human: t('Signed in to {0} as @{1}.', [reg.url, login]),
+      };
+    }),
+  );
+
+  registryOption(
+    common(program.command('logout').description(t('sign out of an Agenteca server and forget its token'))),
+  ).action((opts: CommonOpts & { registry?: string }) =>
+    exec<AccountData>('logout', opts, async () => {
+      const reg = await serverRegistry(opts.registry);
+      const cred = await credentialFor(io.env, reg.url);
+      if (cred) await revoke(reg.url, cred, fetchWithDeadline(15_000));
+      await forgetCredential(io.env, reg.url);
+      return {
+        data: { registry: reg.name, url: reg.url, login: null, signedIn: false },
+        human: cred
+          ? t('Signed out of {0}. To also withdraw the access of Agenteca to your GitHub account: {1}', [
+              reg.url,
+              'https://github.com/settings/applications',
+            ])
+          : t('Not signed in to {0}.', [reg.url]),
+      };
+    }),
+  );
+
+  registryOption(
+    common(
+      program
+        .command('publish')
+        .description(t('add a repository you maintain to an Agenteca catalog, or read it again'))
+        .argument('[source]', t('owner/repo or URL (default: the GitHub origin of the current folder)')),
+    ),
+  )
+    .option('--name <name>', t('name in the catalog (default: the name the package declares)'))
+    .option(
+      '--tool <list>',
+      t('tools it works with, for a package that does not declare them (comma-separated)'),
+    )
+    .option('--tag <list>', t('uses in the catalog (comma-separated)'))
+    .option('--dry-run', t('show what would be published, without publishing'))
+    .option('-y, --yes', t('publish without asking'))
+    .action(
+      (
+        source: string | undefined,
+        opts: CommonOpts & {
+          registry?: string;
+          name?: string;
+          tag?: string;
+          dryRun?: boolean;
+          yes?: boolean;
+        },
+      ) =>
+        exec<PublishData>('publish', opts, async () => {
+          const reg = await serverRegistry(opts.registry);
+          const cred = await signedInTo(reg);
+          const cwd = opts.cwd ? path.resolve(io.cwd, opts.cwd) : io.cwd;
+          const src = source ?? (await originSource(cwd));
+          if (!src)
+            throw new CliError(
+              'USAGE',
+              t('no repository given, and no GitHub "origin" in {0}: ahub publish <owner/repo>', [cwd]),
+            );
+          const req = {
+            source: src,
+            ...(opts.name ? { name: opts.name } : {}),
+            tools: list(opts.tool),
+            tags: list(opts.tag),
+          };
+          // Reading a repository and scanning every version can take a while.
+          const preview = await publishRequest(
+            reg.url,
+            reg.name,
+            cred,
+            req,
+            true,
+            fetchWithDeadline(300_000),
+          );
+          if (opts.dryRun) return { data: preview, human: render.publish(preview) };
+          if (!preview.nameAvailable && !preview.update)
+            throw new CliError(
+              'PUBLISH_REFUSED',
+              t('the name "{0}" is taken in this catalog: choose another with --name', [preview.name]),
+              preview,
+            );
+          if (!opts.yes) {
+            if (!interactive(opts))
+              throw new CliError(
+                'CONFIRMATION_REQUIRED',
+                t('add --yes to publish, or --dry-run to only see what would be published'),
+                preview,
+              );
+            io.out(render.publish(preview) + '\n\n');
+            if (!(await yes(t('Publish {0} on {1}?', [preview.name, reg.name]))))
+              return { data: preview, human: t('Nothing published.') };
+          }
+          const done = await publishRequest(reg.url, reg.name, cred, req, false, fetchWithDeadline(300_000));
+          done.update = preview.update;
+          return { data: done, human: render.publish(done) };
+        }),
     );
 
   const config = program

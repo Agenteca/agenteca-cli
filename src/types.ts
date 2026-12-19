@@ -4,7 +4,7 @@
  * by the client used in the extensions.
  */
 
-export const SCHEMA_VERSION = '1.0';
+export const SCHEMA_VERSION = '1.1';
 
 export type ErrorCode =
   | 'USAGE'
@@ -23,6 +23,8 @@ export type ErrorCode =
   | 'NO_TARGET'
   | 'UNSUPPORTED'
   | 'REGISTRY_FAILED'
+  | 'AUTH_REQUIRED'
+  | 'PUBLISH_REFUSED'
   | 'INTERNAL';
 
 /** Exit codes of the process. */
@@ -284,4 +286,44 @@ export interface VersionData {
   schemaVersion: string;
   coreVersion: string;
   node: string;
+}
+
+/** `ahub login`, `ahub whoami`, `ahub logout`: the account on an Agenteca server. No token is ever shown. */
+export interface AccountData {
+  registry: string;
+  url: string;
+  /** GitHub login of the account; null after `logout`. */
+  login: string | null;
+  signedIn: boolean;
+}
+
+/** `ahub publish`: a repository added to an Agenteca server, or its preview. */
+export interface PublishData {
+  registry: string;
+  url: string;
+  /** False for a preview (`--dry-run`, or a publication the user declined). */
+  published: boolean;
+  name: string;
+  /** The name is free in the catalog (or already belongs to this repository). */
+  nameAvailable: boolean;
+  /** The repository is already in the catalog: publishing reads it again. */
+  update: boolean;
+  source: string;
+  description: string | null;
+  license: string | null;
+  tools: string[];
+  version: string | null;
+  contents: {
+    skills: number;
+    agents: number;
+    commands: number;
+    instructions: number;
+    hooks: number;
+    mcpServers: number;
+  };
+  scan: { blocked: boolean; findings: FindingData[] };
+  /** After publishing: `published`, or `blocked` when every version fails the security scan. */
+  status?: 'published' | 'pending' | 'blocked' | 'removed';
+  /** Page of the package on the catalog site. */
+  webUrl?: string;
 }

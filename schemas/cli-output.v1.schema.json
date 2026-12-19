@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://github.com/agenteca/agenteca-cli/blob/main/schemas/cli-output.v1.schema.json",
-  "title": "Sortie de « ahub --json », contrat v1",
+  "title": "Sortie de \u00ab ahub --json \u00bb, contrat v1",
   "description": "Single envelope of every --json output of the ahub CLI. Versioning policy: adding a field or a command increments the minor version of schemaVersion (1.x); removing a field or changing its meaning increments the major version and renames this file. Consumers must ignore unknown fields. Messages (error.message, warnings[].message) follow the language chosen with --lang or AHUB_LANG; codes never do.",
   "type": "object",
   "required": [
@@ -561,6 +561,122 @@
           }
         }
       }
+    },
+    {
+      "if": {
+        "properties": {
+          "command": {
+            "const": "login"
+          },
+          "data": {
+            "type": "object"
+          }
+        },
+        "required": [
+          "command"
+        ]
+      },
+      "then": {
+        "properties": {
+          "data": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/$defs/accountData"
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "command": {
+            "const": "whoami"
+          },
+          "data": {
+            "type": "object"
+          }
+        },
+        "required": [
+          "command"
+        ]
+      },
+      "then": {
+        "properties": {
+          "data": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/$defs/accountData"
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "command": {
+            "const": "logout"
+          },
+          "data": {
+            "type": "object"
+          }
+        },
+        "required": [
+          "command"
+        ]
+      },
+      "then": {
+        "properties": {
+          "data": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/$defs/accountData"
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "command": {
+            "const": "publish"
+          },
+          "data": {
+            "type": "object"
+          }
+        },
+        "required": [
+          "command"
+        ]
+      },
+      "then": {
+        "properties": {
+          "data": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/$defs/publishData"
+              }
+            ]
+          }
+        }
+      }
     }
   ],
   "$defs": {
@@ -604,6 +720,8 @@
             "NO_TARGET",
             "UNSUPPORTED",
             "REGISTRY_FAILED",
+            "AUTH_REQUIRED",
+            "PUBLISH_REFUSED",
             "INTERNAL"
           ]
         },
@@ -1647,6 +1765,169 @@
         "node"
       ],
       "additionalProperties": true
+    },
+    "accountData": {
+      "type": "object",
+      "description": "login, whoami, logout: the account on an Agenteca server. No token is ever shown.",
+      "properties": {
+        "registry": {
+          "type": "string"
+        },
+        "url": {
+          "type": "string"
+        },
+        "login": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "signedIn": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "registry",
+        "url",
+        "login",
+        "signedIn"
+      ],
+      "additionalProperties": false
+    },
+    "publishData": {
+      "type": "object",
+      "description": "publish: a repository added to an Agenteca server, or its preview (published false).",
+      "properties": {
+        "registry": {
+          "type": "string"
+        },
+        "url": {
+          "type": "string"
+        },
+        "published": {
+          "type": "boolean"
+        },
+        "name": {
+          "type": "string"
+        },
+        "nameAvailable": {
+          "type": "boolean"
+        },
+        "update": {
+          "type": "boolean"
+        },
+        "source": {
+          "type": "string"
+        },
+        "description": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "license": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "tools": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "version": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "contents": {
+          "type": "object",
+          "properties": {
+            "skills": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "agents": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "commands": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "instructions": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "hooks": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "mcpServers": {
+              "type": "integer",
+              "minimum": 0
+            }
+          },
+          "required": [
+            "skills",
+            "agents",
+            "commands",
+            "instructions",
+            "hooks",
+            "mcpServers"
+          ],
+          "additionalProperties": false
+        },
+        "scan": {
+          "type": "object",
+          "properties": {
+            "blocked": {
+              "type": "boolean"
+            },
+            "findings": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/finding"
+              }
+            }
+          },
+          "required": [
+            "blocked",
+            "findings"
+          ],
+          "additionalProperties": false
+        },
+        "status": {
+          "enum": [
+            "published",
+            "pending",
+            "blocked",
+            "removed"
+          ]
+        },
+        "webUrl": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "registry",
+        "url",
+        "published",
+        "name",
+        "nameAvailable",
+        "update",
+        "source",
+        "description",
+        "license",
+        "tools",
+        "version",
+        "contents",
+        "scan"
+      ],
+      "additionalProperties": false
     }
   }
 }

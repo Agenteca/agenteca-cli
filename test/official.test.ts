@@ -34,6 +34,8 @@ beforeAll(async () => {
       res.end('{}');
       return;
     }
+    // The catalog translates the description when ahub asks in French.
+    const fr = req.url.includes('lang=fr');
     res.end(
       JSON.stringify({
         items: [
@@ -41,7 +43,8 @@ beforeAll(async () => {
             id: 1,
             name: 'code-review',
             source: 'acme/code-review#v1.0.0',
-            description: 'Reviews a diff',
+            description: fr ? 'Relit une modification' : 'Reviews a diff',
+            descriptionLanguage: fr ? 'fr' : null,
             latestVersion: '1.0.0',
             tools: ['claude'],
             webUrl: 'https://agenteca.example/packages/1',
@@ -127,5 +130,25 @@ describe('official catalog', () => {
     const info = await sb.json<InfoData>(['info', 'legacy']);
     expect(info.envelope.ok).toBe(false);
     expect(info.envelope.error!.code).toMatch(/GIT_FAILED|RESOLUTION_FAILED/);
+  });
+
+  it('shows the descriptions in the language of ahub, when the catalog translated them', async () => {
+    const sb = await sandbox({}, { AHUB_DEFAULT_REGISTRY: url, AHUB_LANG: 'fr' });
+    const found = await sb.json<SearchData>(['search', 'review']);
+    expect(found.envelope.data!.results[0]).toMatchObject({
+      name: 'code-review',
+      description: 'Relit une modification',
+      descriptionLanguage: 'fr',
+    });
+    const info = await sb.json<InfoData>(['info', 'code-review']);
+    expect(info.envelope.data).toMatchObject({
+      description: 'Relit une modification',
+      descriptionLanguage: 'fr',
+    });
+
+    const en = await sandbox({}, { AHUB_DEFAULT_REGISTRY: url, AHUB_LANG: 'en' });
+    const enInfo = await en.json<InfoData>(['info', 'code-review']);
+    expect(enInfo.envelope.data!.description).toBeUndefined();
+    expect(enInfo.envelope.data!.descriptionLanguage).toBeUndefined();
   });
 });

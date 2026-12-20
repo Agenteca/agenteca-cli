@@ -330,7 +330,14 @@ export async function run(argv: string[], io: IO): Promise<number> {
   const resolveCatalogArg = async (
     arg: string,
     ctx: ProjectContext,
-  ): Promise<{ ref: DepRef; webUrl?: string; apiUrl?: string; version?: string }> => {
+  ): Promise<{
+    ref: DepRef;
+    webUrl?: string;
+    apiUrl?: string;
+    version?: string;
+    /** The catalog's description, when it is translated into the language of ahub. */
+    translated?: { description: string; language: string };
+  }> => {
     const parsed = parseCliPackageArg(arg);
     if (parsed.type === 'dep') return { ref: parseDepString(parsed.dep) };
     const registries = await registriesInUse();
@@ -375,6 +382,9 @@ export async function run(argv: string[], io: IO): Promise<number> {
       ...(entry.webUrl ? { webUrl: entry.webUrl } : {}),
       ...(entry.apiUrl ? { apiUrl: entry.apiUrl } : {}),
       ...(entry.version ? { version: entry.version } : {}),
+      ...(entry.description && entry.descriptionLanguage
+        ? { translated: { description: entry.description, language: entry.descriptionLanguage } }
+        : {}),
     };
   };
 
@@ -782,7 +792,7 @@ export async function run(argv: string[], io: IO): Promise<number> {
     .action((pkg: string, opts: CommonOpts & { files?: boolean }) =>
       exec<InfoData>('info', opts, async () => {
         const ctx = contextFor(opts);
-        const { ref, webUrl, apiUrl, version } = await resolveCatalogArg(pkg, ctx);
+        const { ref, webUrl, apiUrl, version, translated } = await resolveCatalogArg(pkg, ctx);
         const dep = canonicalDepString(ref);
         const includeText = opts.files === true;
         const i =
@@ -809,6 +819,10 @@ export async function run(argv: string[], io: IO): Promise<number> {
         };
         if (s.version) data.version = s.version;
         if (s.description) data.description = s.description;
+        if (translated) {
+          data.description = translated.description;
+          data.descriptionLanguage = translated.language;
+        }
         if (s.license) data.license = s.license;
         if (i.commit) data.commit = i.commit;
         if (i.resolvedTag) data.resolvedTag = i.resolvedTag;

@@ -244,6 +244,8 @@ export interface InfoData {
   name: string;
   version?: string;
   description?: string;
+  /** Language of `description` when it is the catalog's translation into the language of ahub. */
+  descriptionLanguage?: string;
   license?: string;
   layout: string;
   commit?: string;

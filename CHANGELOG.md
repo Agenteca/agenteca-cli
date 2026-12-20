@@ -5,6 +5,12 @@ This project follows [Semantic Versioning](https://semver.org/) and the
 
 ## [Unreleased]
 
+## [0.4.1] - 2026-12-20
+
+### Changed
+
+- With `@agenteca/core` 0.4.1, `curl … | sh` in Markdown documentation is a warning: official skills that show the installer of their tool can be installed. It still blocks in scripts and hooks.
+
 ## [0.4.0] - 2026-12-19
 
 ### Added

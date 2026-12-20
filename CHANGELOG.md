@@ -5,6 +5,8 @@ This project follows [Semantic Versioning](https://semver.org/) and the
 
 ## [Unreleased]
 
+## [0.4.2] - 2026-12-20
+
 ### Added
 
 - `search` and `info` show the descriptions of the Agenteca catalog in the language of ahub when it has translated them, with `descriptionLanguage` in the JSON output (contract 1.1, additive).

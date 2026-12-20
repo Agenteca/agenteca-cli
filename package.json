@@ -4,7 +4,7 @@
   "description": "ahub: installs and updates AI agent packages from git repositories into Claude Code, Codex, GitHub Copilot and Cursor.",
   "license": "Apache-2.0",
   "author": "Agenteca <agenteca@proton.me>",
-  "homepage": "https://github.com/Agenteca/agenteca-cli#readme",
+  "homepage": "https://agenteca.org",
   "bugs": {
     "url": "https://github.com/Agenteca/agenteca-cli/issues"
   },

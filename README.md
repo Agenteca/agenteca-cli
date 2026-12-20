@@ -38,7 +38,7 @@ Common options: `--tool` (or `--target`), `--global`, `--json`, `--yes`, `--dry-
 
 ## Safeguards
 
-- **Security scan.** A critical finding (invisible Unicode characters, `curl … | sh`) blocks the installation. Explicit override: `--allow-unsafe`.
+- **Security scan.** A critical finding (invisible Unicode characters, `curl … | sh` in a script or a hook) blocks the installation. In Markdown documentation, `curl … | sh` is a warning. Explicit override: `--allow-unsafe`.
 - **Files edited by hand.** `ahub` never overwrites or deletes them without agreement: it asks file by file in a terminal; otherwise use `--overwrite <path>` or `--force`.
 - **No script is run** at installation.
 - **Outside a terminal**, nothing is applied without `--yes`.

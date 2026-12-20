@@ -5,6 +5,10 @@ This project follows [Semantic Versioning](https://semver.org/) and the
 
 ## [Unreleased]
 
+### Added
+
+- `--tool junie`: Junie, the coding agent of JetBrains (with `@agenteca/core` 0.5.0), detected from its `.junie` folder. The JSON contract lists it in its tool enumerations.
+
 ## [0.4.2] - 2026-12-20
 
 ### Added

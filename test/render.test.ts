@@ -26,4 +26,16 @@ describe('human output', () => {
     expect(line.endsWith('…')).toBe(true);
     expect(out).toContain('ahub add pdf@agenteca');
   });
+
+  it('names the tools of a search result, or says it suits them all', async () => {
+    const { SUPPORTED_TARGETS } = await import('@agenteca/core');
+    const result = (tools: string[]) =>
+      search({
+        query: '',
+        results: [{ name: 'x', registry: 'agenteca', source: 'acme/x', tools }],
+        failures: [],
+      } as unknown as Parameters<typeof search>[0]).split('\n')[0];
+    expect(result(['claude', 'cursor'])).toBe('x@agenteca  [claude, cursor]');
+    expect(result([...SUPPORTED_TARGETS])).toBe(`x@agenteca  [all ${SUPPORTED_TARGETS.length} tools]`);
+  });
 });

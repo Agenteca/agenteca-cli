@@ -91,6 +91,7 @@
   "agree to overwrite or delete this edited file (repeatable)": "同意覆盖或删除这个已修改的文件（可重复使用）",
   "ahub {0} (JSON contract {1}, core {2}, Node {3})": "ahub {0}（JSON 契约 {1}，核心 {2}，Node {3}）",
   "alias of --tool": "--tool 的别名",
+  "all {0} tools": "全部 {0} 个工具",
   "also include the packages that are not native plugins": "同时包含不是原生插件的包",
   "apply only if the plan has this hash (planHash from a --dry-run)": "仅当计划具有此哈希时才应用（来自 --dry-run 的 planHash）",
   "apply without asking for confirmation": "不询问确认，直接应用",

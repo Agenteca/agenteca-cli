@@ -10,6 +10,7 @@ import type {
   SearchData,
   Warning,
 } from './types.js';
+import { SUPPORTED_TARGETS } from '@agenteca/core';
 import { t } from './i18n.js';
 
 /** Text rendering, for humans. The stable contract is the --json output, not this text. */
@@ -207,8 +208,14 @@ export function search(data: SearchData, width = 100): string {
     const rating = r.rating ? `  ★ ${r.rating.average.toFixed(1)}/5 (${r.rating.count})` : '';
     const stars = r.stars ? `  GitHub ☆ ${r.stars}` : '';
     const installs = r.installs ? `  ↓ ${r.installs}` : '';
+    // Most catalog packages suit every tool: their 16 names would fill the line.
+    const tools = !r.tools?.length
+      ? ''
+      : SUPPORTED_TARGETS.every((x) => r.tools!.includes(x))
+        ? `  [${t('all {0} tools', [SUPPORTED_TARGETS.length])}]`
+        : `  [${r.tools.join(', ')}]`;
     lines.push(
-      `${r.name}@${r.registry}${r.version ? `  ${r.version}` : ''}${r.tools?.length ? `  [${r.tools.join(', ')}]` : ''}${rating}${stars}${installs}`,
+      `${r.name}@${r.registry}${r.version ? `  ${r.version}` : ''}${tools}${rating}${stars}${installs}`,
     );
     // Two lines of the terminal at most.
     if (r.description) lines.push(`  ${clip(r.description, Math.max(60, (width - 2) * 2))}`);

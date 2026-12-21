@@ -91,6 +91,7 @@
   "agree to overwrite or delete this edited file (repeatable)": "accepte d’écraser ou de supprimer ce fichier modifié (répétable)",
   "ahub {0} (JSON contract {1}, core {2}, Node {3})": "ahub {0} (contrat JSON {1}, cœur {2}, Node {3})",
   "alias of --tool": "alias de --tool",
+  "all {0} tools": "les {0} outils",
   "also include the packages that are not native plugins": "inclut aussi les paquets qui ne sont pas des plugins natifs",
   "apply only if the plan has this hash (planHash from a --dry-run)": "n’applique que si le plan a cette empreinte (planHash d’un --dry-run)",
   "apply without asking for confirmation": "applique sans demander confirmation",

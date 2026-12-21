@@ -1,0 +1,43 @@
+name: Published packages on macOS, Windows and Linux
+# Installs @agenteca/cli and @agenteca/mcp from npm, as a user would, and runs
+# scripts/smoke-published.sh. Started by hand; it changes nothing in the repository.
+on:
+  workflow_dispatch:
+    inputs:
+      cli:
+        description: Version of @agenteca/cli (default the latest)
+        default: latest
+      mcp:
+        description: Version of @agenteca/mcp (default the latest)
+        default: latest
+permissions:
+  contents: read
+jobs:
+  smoke:
+    name: ${{ matrix.os }}, Node ${{ matrix.node }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest, windows-latest, ubuntu-latest]
+        node: [22, 24]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    env:
+      DO_NOT_TRACK: '1'
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: scripts
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ matrix.node }}
+      - name: Install from npm
+        env:
+          CLI: ${{ inputs.cli }}
+          MCP: ${{ inputs.mcp }}
+        run: npm install -g --no-audit --no-fund "@agenteca/cli@$CLI" "@agenteca/mcp@$MCP"
+      - name: Smoke test
+        run: bash scripts/smoke-published.sh

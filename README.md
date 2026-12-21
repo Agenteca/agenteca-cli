@@ -36,6 +36,8 @@ ahub add acme/code-review@v1.2.0 --tool claude,cursor
 
 Common options: `--tool` (or `--target`), `--global`, `--json`, `--yes`, `--dry-run`, `--cwd`, `--lang`.
 
+`--tool` applies to the packages the command names: `ahub add docx --tool claude` installs `docx` for Claude Code only, and the packages already installed keep their tools. With `install` or `update` alone, it applies to every package. The choice is written in `apm.yml` (`targets:` of the project, and of a dependency whose tools differ), so `ahub install` reproduces it.
+
 `owner/repo@tag` is a convenience of the command line: the manifest always receives the OpenAPM form `owner/repo#tag`.
 
 ## Safeguards

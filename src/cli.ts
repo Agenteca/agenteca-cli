@@ -778,7 +778,7 @@ export async function run(argv: string[], io: IO): Promise<number> {
             code: 'NO_REGISTRY',
             message: t('every registry is turned off: "ahub registry add <url>"'),
           });
-        return { data, warnings, human: render.search(data) };
+        return { data, warnings, human: render.search(data, process.stdout.columns || 100) };
       }),
     );
 

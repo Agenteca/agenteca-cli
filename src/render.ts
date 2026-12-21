@@ -178,7 +178,19 @@ export function outdated(data: OutdatedData): string {
   ].join('\n');
 }
 
-export function search(data: SearchData): string {
+/**
+ * Shortens a text to `max` characters on a word boundary, ending with "…". Catalog descriptions
+ * can be a whole paragraph: the search list shows the start, `ahub info` the rest.
+ */
+export function clip(text: string, max: number): string {
+  const flat = text.replace(/\s+/g, ' ').trim();
+  if (flat.length <= max) return flat;
+  const cut = flat.slice(0, max - 1);
+  const space = cut.lastIndexOf(' ');
+  return `${(space > max / 2 ? cut.slice(0, space) : cut).replace(/[\s,;:.]+$/, '')}…`;
+}
+
+export function search(data: SearchData, width = 100): string {
   if (data.results.length === 0)
     return data.query ? t('No result for "{0}".', [data.query]) : t('No package in the registries.');
   const lines: string[] = [];
@@ -190,7 +202,8 @@ export function search(data: SearchData): string {
     lines.push(
       `${r.name}@${r.registry}${r.version ? `  ${r.version}` : ''}${r.tools?.length ? `  [${r.tools.join(', ')}]` : ''}${rating}${stars}${installs}`,
     );
-    if (r.description) lines.push(`  ${r.description}`);
+    // Two lines of the terminal at most.
+    if (r.description) lines.push(`  ${clip(r.description, Math.max(60, (width - 2) * 2))}`);
     lines.push(`  ahub add ${r.name}@${r.registry}`);
     if (r.webUrl) lines.push(`  ${r.webUrl}`);
   }

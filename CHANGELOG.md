@@ -5,6 +5,10 @@ This project follows [Semantic Versioning](https://semver.org/) and the
 
 ## [Unreleased]
 
+### Changed
+
+- `ahub search` shows at most two lines of each description, cut on a word; `ahub info` and `--json` still give it whole.
+
 ## [0.5.1] - 2026-12-21
 
 ### Fixed

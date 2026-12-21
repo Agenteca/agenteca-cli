@@ -5,6 +5,8 @@ This project follows [Semantic Versioning](https://semver.org/) and the
 
 ## [Unreleased]
 
+## [0.5.1] - 2026-12-21
+
 ### Fixed
 
 - `--tool` now applies only to the packages the command names (`add`, `update <package>`), or to all of them with `install` and `update` alone. The other packages keep their tools, and the choice is written in `apm.yml` (with `@agenteca/core` 0.5.1). Before, `ahub add <package> --tool claude` in a project installed for several tools removed the files of the other tools for every package, and the next `ahub install` wrote them again. `remove` ignores `--tool`.

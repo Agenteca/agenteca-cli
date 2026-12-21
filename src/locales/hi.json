@@ -190,6 +190,7 @@
   "{0} already exists: unchanged.": "{0} पहले से मौजूद है: अपरिवर्तित।",
   "{0} bytes": "{0} बाइट",
   "{0} does not offer sign-in with GitHub from the command line": "{0} कमांड लाइन से GitHub साइन-इन नहीं देता",
+  "{0} executable item(s) already installed, unchanged (listed with --json).": "{0} निष्पादन योग्य तत्व पहले से इंस्टॉल हैं, अपरिवर्तित (पूरी सूची --json के साथ)।",
   "{0} file(s) edited by hand or unmanaged: nothing was written. Explicit agreement: --overwrite <path> (or --force for all)": "{0} फ़ाइल(ें) हाथ से बदली गई या अप्रबंधित हैं: कुछ भी नहीं लिखा गया। स्पष्ट सहमति: --overwrite <path> (या सभी के लिए --force)",
   "{0} file(s) scanned in {1}": "{1} में {0} फ़ाइल(ें) स्कैन की गईं",
   "{0} file(s) written": "{0} फ़ाइल(ें) लिखी गईं",

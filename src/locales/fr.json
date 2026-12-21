@@ -190,6 +190,7 @@
   "{0} already exists: unchanged.": "{0} existe déjà : inchangé.",
   "{0} bytes": "{0} octets",
   "{0} does not offer sign-in with GitHub from the command line": "{0} ne propose pas la connexion avec GitHub depuis la ligne de commande",
+  "{0} executable item(s) already installed, unchanged (listed with --json).": "{0} élément(s) exécutable(s) déjà installé(s), inchangé(s) (liste complète avec --json).",
   "{0} file(s) edited by hand or unmanaged: nothing was written. Explicit agreement: --overwrite <path> (or --force for all)": "{0} fichier(s) modifié(s) à la main ou non géré(s) : rien n’a été écrit. Accord explicite : --overwrite <chemin> (ou --force pour tous)",
   "{0} file(s) scanned in {1}": "{0} fichier(s) analysé(s) dans {1}",
   "{0} file(s) written": "{0} fichier(s) écrit(s)",

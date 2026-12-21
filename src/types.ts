@@ -4,7 +4,7 @@
  * by the client used in the extensions.
  */
 
-export const SCHEMA_VERSION = '1.1';
+export const SCHEMA_VERSION = '1.2';
 
 export type ErrorCode =
   | 'USAGE'
@@ -144,6 +144,10 @@ export interface ExecutableData {
   name: string;
   detail: string;
   command: string;
+  /** Identity of the package that brings it (contract 1.2). */
+  package?: string;
+  /** The same version of the package already deployed it for this tool (contract 1.2). */
+  alreadyInstalled?: boolean;
 }
 
 export interface ConflictData {

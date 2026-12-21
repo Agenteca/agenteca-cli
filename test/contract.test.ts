@@ -25,7 +25,7 @@ describe('contrat JSON de ahub', () => {
       command: 'version',
       ok: true,
       error: null,
-      data: { schemaVersion: '1.1', version: AHUB_VERSION },
+      data: { schemaVersion: '1.2', version: AHUB_VERSION },
     });
     const init = await sb.json(['init', '--name', 'mon-projet', '--tool', 'claude,cursor']);
     expect(init.envelope.data).toMatchObject({

@@ -1164,6 +1164,14 @@
               },
               "command": {
                 "type": "string"
+              },
+              "package": {
+                "type": "string",
+                "description": "Identity of the package that brings it (1.2)."
+              },
+              "alreadyInstalled": {
+                "type": "boolean",
+                "description": "True when the same version of the package already deployed it for this tool: it was accepted at an earlier installation (1.2)."
               }
             },
             "required": [

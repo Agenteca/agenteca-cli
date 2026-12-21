@@ -127,11 +127,14 @@ export function plan(data: ChangeData): string {
     for (const c of configs)
       lines.push(`  ${SIGN[c.action]} ${c.path}: ${c.changes.join(', ') || t('no change')}`);
   }
-  if (data.executables.length > 0) {
+  // Those the same version of a package already deployed were accepted before: only counted.
+  const executables = data.executables.filter((e) => !e.alreadyInstalled);
+  const accepted = data.executables.length - executables.length;
+  if (executables.length > 0) {
     lines.push('', t('Executable items — read them before accepting'));
     lines.push(
       table(
-        data.executables.map((e) => [
+        executables.map((e) => [
           `  ${e.kind === 'hook' ? 'hook' : t('MCP server')}`,
           e.target,
           e.kind === 'hook' ? `${e.name} (${e.detail})` : `${e.name} (${e.detail})`,
@@ -140,6 +143,11 @@ export function plan(data: ChangeData): string {
       ),
     );
   }
+  if (accepted > 0)
+    lines.push(
+      '',
+      t('{0} executable item(s) already installed, unchanged (listed with --json).', [accepted]),
+    );
   lines.push('', ...scanLines(data.scan));
   return lines.join('\n');
 }

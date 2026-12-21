@@ -7,6 +7,8 @@ This project follows [Semantic Versioning](https://semver.org/) and the
 
 ### Changed
 
+- The plan lists only the executable items (hooks, MCP servers) that are new: those that the same version of a package already installed for a tool are counted on one line. Before, adding one package re-listed the MCP servers of every package of the project.
+- JSON contract 1.2 (additive): `package` and `alreadyInstalled` on each executable item.
 - `ahub search` shows at most two lines of each description, cut on a word; `ahub info` and `--json` still give it whole.
 
 ## [0.5.1] - 2026-12-21

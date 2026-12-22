@@ -6,7 +6,7 @@
 
 The package format is **OpenAPM** (`apm.yml`, `apm.lock.yaml`): a project managed by `ahub` stays readable by the `apm` tool, and the other way round.
 
-> Status: 0.5.1. The official catalog, [agenteca.org](https://agenteca.org), is searched with no setup.
+> Status: 0.5.2. The official catalog, [agenteca.org](https://agenteca.org), is searched with no setup.
 
 ```bash
 npm install -g @agenteca/cli

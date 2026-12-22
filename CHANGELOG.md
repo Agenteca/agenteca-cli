@@ -5,6 +5,8 @@ This project follows [Semantic Versioning](https://semver.org/) and the
 
 ## [Unreleased]
 
+## [0.5.2] - 2026-12-22
+
 ### Changed
 
 - Quieter warnings: a remark repeated for several tools is said once with the tools, and the remarks about how a package is written (names, front matter, duplicates), meant for its author, are counted on one line. `--verbose` shows them all; `--json` is unchanged.

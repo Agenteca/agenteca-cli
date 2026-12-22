@@ -29,11 +29,17 @@ beforeAll(async () => {
       );
       return;
     }
+    if (req.url === '/api/v1/packages/1?lang=en') {
+      res.end(JSON.stringify({ id: 1, examples: ['Review my last commit', 42] }));
+      return;
+    }
     if (!req.url?.startsWith('/api/v1/packages?')) {
       res.statusCode = 404;
       res.end('{}');
       return;
     }
+    // The server searches: ahub shows its answers as they are.
+    const review = req.url.includes('q=review');
     // The catalog translates the description when ahub asks in French.
     const fr = req.url.includes('lang=fr');
     res.end(
@@ -51,7 +57,9 @@ beforeAll(async () => {
             stars: 1234,
             rating: { average: 4.5, count: 12 },
           },
-          { id: 2, name: 'legacy', source: 'acme/legacy#v1.0.0', latestVersion: '1.0.0' },
+          ...(review
+            ? []
+            : [{ id: 2, name: 'legacy', source: 'acme/legacy#v1.0.0', latestVersion: '1.0.0' }]),
         ],
       }),
     );
@@ -109,9 +117,13 @@ describe('official catalog', () => {
       dep: 'acme/code-review#v1.0.0',
       commit: 'c'.repeat(40),
       webUrl: 'https://agenteca.example/packages/1',
-      contents: { skills: ['review'] },
+      contents: { skills: ['review'], scripts: [] },
       scan: { blocked: false },
+      examples: ['Review my last commit'],
     });
+    expect((await sb.text(['info', 'code-review'])).out).toContain(
+      'What you can ask it:\n  - Review my last commit',
+    );
     expect(info.envelope.data!.files).toEqual([
       {
         path: '.apm/skills/review/SKILL.md',

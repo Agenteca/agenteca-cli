@@ -20,19 +20,21 @@ ahub add acme/code-review@v1.2.0 --tool claude,cursor
 
 `ahub` resolves the version, reads the package, scans it, then **shows everything that will be written** — files, hooks, MCP servers — and asks for confirmation. Nothing is written before that.
 
-| Command | Purpose |
-|---|---|
-| `ahub init` | Creates `apm.yml`. |
-| `ahub add <package…>` | Adds and installs. Accepts `owner/repo`, `…@tag`, `…#ref`, a git URL, a local path, or `name@registry`. |
-| `ahub install` | Installs what the manifest describes, replaying the lockfile. `--frozen` for CI. |
-| `ahub list` | Installed packages. |
-| `ahub outdated` | Available updates. |
-| `ahub update [package…]` | Updates, within the ranges of the manifest. |
-| `ahub remove <package…>` | Removes the package and all its files. |
-| `ahub search [terms]` | Searches the registries. |
-| `ahub info <package>` | Shows the content of a package without installing it (`--files` for the text). |
-| `ahub scan [target]` | Security scan; `--format sarif` for GitHub code scanning. |
-| `ahub registry add\|list\|remove\|export` | Manages registries; `export` produces a native `marketplace.json`. |
+| Command                                         | Purpose                                                                                                 |
+| ----------------------------------------------- | ------------------------------------------------------------------------------------------------------- |
+| `ahub init`                                     | Creates `apm.yml`.                                                                                      |
+| `ahub add <package…>`                           | Adds and installs. Accepts `owner/repo`, `…@tag`, `…#ref`, a git URL, a local path, or `name@registry`. |
+| `ahub install`                                  | Installs what the manifest describes, replaying the lockfile. `--frozen` for CI.                        |
+| `ahub list`                                     | Installed packages.                                                                                     |
+| `ahub outdated`                                 | Available updates.                                                                                      |
+| `ahub update [package…]`                        | Updates, within the ranges of the manifest, after showing what changes in each package.                 |
+| `ahub remove <package…>`                        | Removes the package and all its files.                                                                  |
+| `ahub skills`                                   | The skills each tool has, the ones you wrote yourself included.                                         |
+| `ahub copy [skill…] --from <tool> --to <tools>` | Copies skills from one tool to others; the originals are not changed.                                   |
+| `ahub search [terms]`                           | Searches the registries.                                                                                |
+| `ahub info <package>`                           | Shows the content of a package without installing it (`--files` for the text).                          |
+| `ahub scan [target]`                            | Security scan; `--format sarif` for GitHub code scanning.                                               |
+| `ahub registry add\|list\|remove\|export`       | Manages registries; `export` produces a native `marketplace.json`.                                      |
 
 Common options: `--tool` (or `--target`), `--global`, `--json`, `--yes`, `--dry-run`, `--cwd`, `--lang`.
 
@@ -84,14 +86,14 @@ Every integration (MCP server, VS Code and JetBrains extensions, plugins) drives
 
 ### Exit codes
 
-| Code | Meaning |
-|---|---|
-| 0 | Success |
-| 1 | Error |
-| 2 | Usage error, or no target tool |
-| 3 | Refused by the security scan (also: `ahub scan` with a critical finding) |
-| 4 | Confirmation required, or plan changed since it was approved |
-| 5 | File edited by hand |
+| Code | Meaning                                                                  |
+| ---- | ------------------------------------------------------------------------ |
+| 0    | Success                                                                  |
+| 1    | Error                                                                    |
+| 2    | Usage error, or no target tool                                           |
+| 3    | Refused by the security scan (also: `ahub scan` with a critical finding) |
+| 4    | Confirmation required, or plan changed since it was approved             |
+| 5    | File edited by hand                                                      |
 
 ### Two-step installation
 

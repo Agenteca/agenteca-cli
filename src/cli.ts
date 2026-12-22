@@ -16,13 +16,16 @@ import {
   type InstallRequest,
   listInstalled,
   listOutdated,
+  listSkills,
   loadCatalog,
   DEFAULT_REGISTRY_NAME,
   effectiveRegistries,
   fetchWithDeadline,
+  getLocale,
   installCountOff,
   matchInstalls,
   type PackageReport,
+  planCopy,
   sendInstalls,
   isDefaultRegistryUrl,
   loadConfig,
@@ -45,6 +48,7 @@ import {
   searchRegistries,
   setLocale,
   summarizeFindings,
+  sha256Hex,
   SUPPORTED_TARGETS,
   TARGET_LABELS,
   type Target,
@@ -86,6 +90,8 @@ import {
   type ScanCommandData,
   SCHEMA_VERSION,
   type SearchData,
+  type SkillsData,
+  type Tool,
   type VersionData,
   type Warning,
 } from './types.js';
@@ -171,6 +177,29 @@ interface ChangeOpts extends CommonOpts {
   legacySkillPaths?: boolean;
 }
 
+/** What a command asks to change; `notices` are remarks to show with the plan. */
+type ChangeRequest = InstallRequest & { notices?: Warning[] };
+
+/** The plan of a command that has nothing to do. */
+function nothingToChange(ctx: ProjectContext, targets: Target[], dryRun: boolean): ChangeData {
+  return {
+    applied: !dryRun,
+    dryRun,
+    planHash: sha256Hex('nothing'),
+    scope: ctx.scope,
+    targets,
+    packages: [],
+    removedPackages: [],
+    files: [],
+    removals: [],
+    configFiles: [],
+    executables: [],
+    scan: { blocked: false, summary: { critical: 0, warning: 0, info: 0 }, findings: [] },
+    conflicts: [],
+    ...(dryRun ? {} : { result: { written: [], removed: [], skipped: [] } }),
+  };
+}
+
 function toChangeData(p: PreparedInstall, dryRun: boolean): ChangeData {
   return {
     applied: false,
@@ -189,6 +218,7 @@ function toChangeData(p: PreparedInstall, dryRun: boolean): ChangeData {
           instructions: summary.instructions,
           hooks: summary.hooks.map((h) => h.name),
           mcpServers: summary.mcpServers.map((m) => m.name),
+          scripts: summary.scripts,
         },
       };
     }),
@@ -437,6 +467,21 @@ export async function run(argv: string[], io: IO): Promise<number> {
     }
   };
 
+  /** Examples of requests a catalog gives for a package, in the language of ahub; none on any problem. */
+  const readExamples = async (apiUrl: string): Promise<string[]> => {
+    try {
+      const res = await fetchWithDeadline(5000)(`${apiUrl}?lang=${getLocale()}`, {
+        headers: { accept: 'application/json' },
+      });
+      const { examples } = (res.ok ? await res.json() : {}) as { examples?: unknown };
+      return Array.isArray(examples)
+        ? examples.filter((e): e is string => typeof e === 'string' && e.length <= 500).slice(0, 5)
+        : [];
+    } catch {
+      return [];
+    }
+  };
+
   /**
    * Anonymous install counts: tells the Agenteca catalog that lists each newly installed or updated
    * package its name, version and tool. The first time, only explains it and sends nothing, so that
@@ -479,21 +524,28 @@ export async function run(argv: string[], io: IO): Promise<number> {
     return [];
   };
 
-  /** Flow shared by add, install, update and remove: plan, safeguards, confirmation, application. */
+  /** Flow shared by add, install, update, remove and copy: plan, safeguards, confirmation, application. */
   const change = async (
     command: string,
     opts: ChangeOpts,
-    build: (ctx: ProjectContext) => Promise<InstallRequest>,
+    build: (ctx: ProjectContext) => Promise<ChangeRequest>,
   ): Promise<void> =>
     exec<ChangeData>(command, opts, async () => {
       const ctx = contextFor(opts);
-      const req = await build(ctx);
+      const { notices = [], ...req } = await build(ctx);
+      if (req.give?.length === 0)
+        return {
+          data: nothingToChange(ctx, [], opts.dryRun === true),
+          warnings: notices,
+          human: t('Everything is up to date: nothing to do.'),
+        };
       const tools = parseTools(opts.tool);
       if (tools) req.targets = tools;
       if (opts.legacySkillPaths) req.legacySkillPaths = true;
       const prepared = await prepareInstall(ctx, req);
       const data = toChangeData(prepared, opts.dryRun === true);
       const warnings: Warning[] = [
+        ...notices,
         ...prepared.diagnostics,
         ...prepared.plan.conflicts
           .filter((c) => c.reason === 'merge')
@@ -737,6 +789,57 @@ export async function run(argv: string[], io: IO): Promise<number> {
     change('remove', withTool(opts), async () => ({ remove: pkgs })),
   );
 
+  const oneTool = (value: string | undefined, option: string): Target => {
+    const tools = parseTools(value) ?? [];
+    if (tools.length !== 1) throw new AhubError('USAGE', t('{0}: name exactly one tool', [option]));
+    return tools[0]!;
+  };
+  changing(
+    program
+      .command('copy')
+      .description(
+        t('copy skills from one tool to another: the ones ahub installed, and the ones you wrote yourself'),
+      )
+      .argument('[skill...]', t('names of the skills (default: every skill of the first tool)')),
+  )
+    .requiredOption('--from <tool>', t('tool that has the skills'))
+    .requiredOption('--to <list>', t('tools to copy them to, comma-separated'))
+    .action((skills: string[], opts: ChangeOpts & { from: string; to: string }) =>
+      change('copy', { ...opts, tool: undefined } as ChangeOpts, async (ctx) => {
+        const { request, notices } = await planCopy(ctx, {
+          from: oneTool(opts.from, '--from'),
+          to: parseTools(opts.to) ?? [],
+          ...(skills.length > 0 ? { skills } : {}),
+        });
+        return { ...request, notices };
+      }),
+    );
+
+  scoped(
+    program
+      .command('skills')
+      .description(t('list the skills each tool has, the ones you wrote yourself included')),
+  )
+    .option('--tool <tool>', t('keep only the skills of this tool'))
+    .action((opts: CommonOpts) =>
+      exec<SkillsData>('skills', opts, async () => {
+        const ctx = contextFor(opts);
+        const only = opts.tool ? oneTool(opts.tool, '--tool') : undefined;
+        const skills = (await listSkills(ctx)).filter((s) => !only || s.targets.includes(only));
+        const data: SkillsData = {
+          scope: ctx.scope,
+          detected: detectTargets(ctx.root, ctx.scope),
+          skills: skills.map((s) => ({
+            name: s.name,
+            ...(s.description ? { description: s.description } : {}),
+            tools: s.targets as Tool[],
+            copies: s.copies.map(({ targets, ...c }) => ({ ...c, tools: targets as Tool[] })),
+          })),
+        };
+        return { data, human: render.skills(data) };
+      }),
+    );
+
   scoped(program.command('list').alias('ls').description(t('list installed packages'))).action(
     (opts: CommonOpts) =>
       exec<ListData>('list', opts, async () => {
@@ -798,9 +901,11 @@ export async function run(argv: string[], io: IO): Promise<number> {
         const { ref, webUrl, apiUrl, version, translated } = await resolveCatalogArg(pkg, ctx);
         const dep = canonicalDepString(ref);
         const includeText = opts.files === true;
-        const i =
-          (apiUrl && version ? await readServed(apiUrl, version, dep, includeText) : undefined) ??
-          (await inspectPackage(ctx, dep, { includeText }));
+        const [served, examples] = await Promise.all([
+          apiUrl && version ? readServed(apiUrl, version, dep, includeText) : undefined,
+          apiUrl ? readExamples(apiUrl) : [],
+        ]);
+        const i = served ?? (await inspectPackage(ctx, dep, { includeText }));
         const s = i.summary;
         const data: InfoData = {
           dep: i.dep,
@@ -814,6 +919,7 @@ export async function run(argv: string[], io: IO): Promise<number> {
             instructions: s.instructions,
             hooks: s.hooks.map((h) => h.name),
             mcpServers: s.mcpServers.map((m) => m.name),
+            scripts: s.scripts,
           },
           mcpServers: s.mcpServers,
           dependencies: i.dependencies,
@@ -831,6 +937,7 @@ export async function run(argv: string[], io: IO): Promise<number> {
         if (i.resolvedTag) data.resolvedTag = i.resolvedTag;
         if (i.treeSha256) data.treeSha256 = i.treeSha256;
         if (webUrl) data.webUrl = webUrl;
+        if (examples.length > 0) data.examples = examples;
         return { data, warnings: i.diagnostics, human: render.info(data) };
       }),
     );

@@ -11,6 +11,7 @@ import type {
   RegistryListData,
   ScanCommandData,
   SearchData,
+  SkillsData,
   Tool,
   VersionData,
 } from './types.js';
@@ -129,6 +130,32 @@ export class AhubClient {
 
   list(o: { global?: boolean } = {}): Promise<Envelope<ListData>> {
     return this.run(o.global ? ['list', '--global'] : ['list']);
+  }
+
+  /** The skills in the folders of each tool: installed by ahub, or written by the user. */
+  skills(o: { global?: boolean } = {}): Promise<Envelope<SkillsData>> {
+    return this.run(o.global ? ['skills', '--global'] : ['skills']);
+  }
+
+  private copyArgs(c: { from: Tool; to: Tool[]; skills?: string[] }): string[] {
+    return ['copy', ...(c.skills ?? []), '--from', c.from, '--to', c.to.join(',')];
+  }
+
+  /** Plan of a copy of skills from one tool to others; every skill of `from` when none is named. */
+  planCopy(
+    c: { from: Tool; to: Tool[]; skills?: string[] },
+    o: Omit<ChangeOptions, 'tools'> = {},
+  ): Promise<Envelope<ChangeData>> {
+    return this.run([...this.copyArgs(c), '--dry-run', ...this.changeArgs(o)]);
+  }
+
+  /** Applies the plan of a copy already shown to the user. */
+  applyCopy(
+    c: { from: Tool; to: Tool[]; skills?: string[] },
+    planHash: string,
+    o: Omit<ChangeOptions, 'tools'> = {},
+  ): Promise<Envelope<ChangeData>> {
+    return this.run([...this.copyArgs(c), '--yes', '--expect-plan', planHash, ...this.changeArgs(o)]);
   }
 
   outdated(o: { global?: boolean } = {}): Promise<Envelope<OutdatedData>> {

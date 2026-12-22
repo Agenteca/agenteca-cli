@@ -4,7 +4,7 @@
  * by the client used in the extensions.
  */
 
-export const SCHEMA_VERSION = '1.2';
+export const SCHEMA_VERSION = '1.3';
 
 export type ErrorCode =
   | 'USAGE'
@@ -100,6 +100,31 @@ export interface PackageContents {
   instructions: string[];
   hooks: string[];
   mcpServers: string[];
+  /** Scripts among the files, by path: the assistant may run them during a task (contract 1.3). */
+  scripts?: string[];
+}
+
+/** Something a new version of a package adds, changes or removes (contract 1.3). */
+export interface ContentChangeData {
+  kind: 'skill' | 'agent' | 'command' | 'instruction' | 'hook' | 'mcp' | 'script';
+  /** Name of the item; for a script, its path in the package. */
+  name: string;
+  change: 'added' | 'removed' | 'changed';
+  /** Hook: the commands it runs. MCP server: its command, or the address it connects to. */
+  detail?: string;
+  previousDetail?: string;
+  /** MCP server reached over the network: `detail` is its address. */
+  online?: boolean;
+}
+
+/** What an update changes in a package (contract 1.3). */
+export interface PackageChangesData {
+  /** What runs or connects first, then what the assistant reads. */
+  items: ContentChangeData[];
+  /** All three are empty when only the rest of its repository changed. */
+  files: { added: string[]; changed: string[]; removed: string[] };
+  /** Page of the code host showing the difference. */
+  compareUrl?: string;
 }
 
 export interface PlannedPackage {
@@ -115,6 +140,8 @@ export interface PlannedPackage {
   previousCommit?: string;
   targets: Tool[];
   contents: PackageContents;
+  /** For an update, when the version installed can still be read (contract 1.3). */
+  changes?: PackageChangesData;
 }
 
 export interface PlannedFileData {
@@ -156,7 +183,7 @@ export interface ConflictData {
   message: string;
 }
 
-/** Data of `add`, `install`, `update` and `remove`: the plan, then its result. */
+/** Data of `add`, `install`, `update`, `remove` and `copy`: the plan, then its result. */
 export interface ChangeData {
   applied: boolean;
   dryRun: boolean;
@@ -199,6 +226,30 @@ export interface InstalledPackageData {
 export interface ListData {
   scope: 'project' | 'user';
   packages: InstalledPackageData[];
+}
+
+/** A skill found in the folders of the tools: installed by ahub, or the user's own (contract 1.3). */
+export interface FoundSkillData {
+  name: string;
+  description?: string;
+  /** Tools that have it, from any of its copies. */
+  tools: Tool[];
+  copies: Array<{
+    /** Folder, relative to the project or to the home folder. */
+    path: string;
+    /** Tools that read this copy. */
+    tools: Tool[];
+    /** Identity of the package that brought it; absent for a skill of the user's own. */
+    package?: string;
+  }>;
+}
+
+/** `ahub skills` (contract 1.3). */
+export interface SkillsData {
+  scope: 'project' | 'user';
+  /** Tools found in the project, or on the computer. */
+  detected: Tool[];
+  skills: FoundSkillData[];
 }
 
 export interface OutdatedPackageData {
@@ -261,6 +312,8 @@ export interface InfoData {
   dependencies: string[];
   files: Array<{ path: string; size: number; text?: string }>;
   scan: ScanData;
+  /** Examples of requests the package answers, in the language of ahub, from its catalog (contract 1.3). */
+  examples?: string[];
 }
 
 export interface ScanCommandData extends ScanData {

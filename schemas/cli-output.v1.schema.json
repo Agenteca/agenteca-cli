@@ -189,6 +189,64 @@
       "if": {
         "properties": {
           "command": {
+            "const": "copy"
+          },
+          "data": {
+            "type": "object"
+          }
+        },
+        "required": [
+          "command"
+        ]
+      },
+      "then": {
+        "properties": {
+          "data": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/$defs/changeData"
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "command": {
+            "const": "skills"
+          },
+          "data": {
+            "type": "object"
+          }
+        },
+        "required": [
+          "command"
+        ]
+      },
+      "then": {
+        "properties": {
+          "data": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/$defs/skillsData"
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "command": {
             "const": "init"
           },
           "data": {
@@ -853,6 +911,12 @@
           "items": {
             "type": "string"
           }
+        },
+        "scripts": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
         }
       },
       "required": [
@@ -931,6 +995,9 @@
         },
         "contents": {
           "$ref": "#/$defs/contents"
+        },
+        "changes": {
+          "$ref": "#/$defs/packageChanges"
         }
       },
       "required": [
@@ -1636,6 +1703,12 @@
         },
         "webUrl": {
           "type": "string"
+        },
+        "examples": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
         }
       },
       "required": [
@@ -1988,6 +2061,217 @@
         "scan"
       ],
       "additionalProperties": false
+    },
+    "packageChanges": {
+      "type": "object",
+      "properties": {
+        "items": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "kind": {
+                "enum": [
+                  "skill",
+                  "agent",
+                  "command",
+                  "instruction",
+                  "hook",
+                  "mcp",
+                  "script"
+                ]
+              },
+              "name": {
+                "type": "string"
+              },
+              "change": {
+                "enum": [
+                  "added",
+                  "removed",
+                  "changed"
+                ]
+              },
+              "detail": {
+                "type": "string"
+              },
+              "previousDetail": {
+                "type": "string"
+              },
+              "online": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "kind",
+              "name",
+              "change"
+            ],
+            "additionalProperties": true
+          }
+        },
+        "files": {
+          "type": "object",
+          "properties": {
+            "added": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "changed": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "removed": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          },
+          "required": [
+            "added",
+            "changed",
+            "removed"
+          ],
+          "additionalProperties": true
+        },
+        "compareUrl": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "items",
+        "files"
+      ],
+      "additionalProperties": true
+    },
+    "skillsData": {
+      "type": "object",
+      "properties": {
+        "scope": {
+          "enum": [
+            "project",
+            "user"
+          ]
+        },
+        "detected": {
+          "type": "array",
+          "items": {
+            "enum": [
+              "claude",
+              "codex",
+              "copilot",
+              "cursor",
+              "opencode",
+              "antigravity",
+              "codebuddy",
+              "deepseek",
+              "gemini",
+              "junie",
+              "kimi",
+              "mistral",
+              "qoder",
+              "qwen",
+              "trae",
+              "zcode"
+            ]
+          }
+        },
+        "skills": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "name": {
+                "type": "string"
+              },
+              "description": {
+                "type": "string"
+              },
+              "tools": {
+                "type": "array",
+                "items": {
+                  "enum": [
+                    "claude",
+                    "codex",
+                    "copilot",
+                    "cursor",
+                    "opencode",
+                    "antigravity",
+                    "codebuddy",
+                    "deepseek",
+                    "gemini",
+                    "junie",
+                    "kimi",
+                    "mistral",
+                    "qoder",
+                    "qwen",
+                    "trae",
+                    "zcode"
+                  ]
+                }
+              },
+              "copies": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "path": {
+                      "type": "string"
+                    },
+                    "tools": {
+                      "type": "array",
+                      "items": {
+                        "enum": [
+                          "claude",
+                          "codex",
+                          "copilot",
+                          "cursor",
+                          "opencode",
+                          "antigravity",
+                          "codebuddy",
+                          "deepseek",
+                          "gemini",
+                          "junie",
+                          "kimi",
+                          "mistral",
+                          "qoder",
+                          "qwen",
+                          "trae",
+                          "zcode"
+                        ]
+                      }
+                    },
+                    "package": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "path",
+                    "tools"
+                  ],
+                  "additionalProperties": true
+                }
+              }
+            },
+            "required": [
+              "name",
+              "tools",
+              "copies"
+            ],
+            "additionalProperties": true
+          }
+        }
+      },
+      "required": [
+        "scope",
+        "detected",
+        "skills"
+      ],
+      "additionalProperties": true
     }
   }
 }

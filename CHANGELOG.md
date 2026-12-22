@@ -5,6 +5,17 @@ This project follows [Semantic Versioning](https://semver.org/) and the
 
 ## [Unreleased]
 
+### Added
+
+- `ahub skills` lists the skills each tool has, the ones you wrote yourself included; `ahub copy [skill…] --from <tool> --to <tools>` copies them to other tools, with the same plan and the same confirmation as `ahub add`. The original is never changed: a skill of your own becomes a local dependency, deployed to these tools only, and `ahub update` copies its later changes. A skill the other tool already reads is said to be there, not copied twice. MCP servers and hooks written by hand are never copied: their settings may hold secrets.
+- `ahub update` says what changes in each package before asking: scripts, hooks and MCP servers added, changed or removed (with the command they run or the address they connect to), skills, the count of files, and the page of GitHub or GitLab showing the difference. When only the rest of a repository moved, it says so.
+- `ahub info` shows examples of requests a package answers, when its catalog has some, and its scripts.
+- JSON contract 1.3 (additive): commands `skills` and `copy`; `contents.scripts`; `changes` on the packages of a plan; `examples` in `info`. `AhubClient` gains `skills()`, `planCopy()` and `applyCopy()`.
+
+### Changed
+
+- `ahub search` lets the Agenteca catalog search: a need in plain words, in any of its languages, finds packages whose texts do not hold these words.
+
 ## [0.5.2] - 2026-12-22
 
 ### Changed

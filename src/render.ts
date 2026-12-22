@@ -7,7 +7,9 @@ import type {
   PublishData,
   RegistryListData,
   ScanData,
+  PackageChangesData,
   SearchData,
+  SkillsData,
   Warning,
 } from './types.js';
 import { SUPPORTED_TARGETS } from '@agenteca/core';
@@ -124,6 +126,33 @@ export function scan(data: ScanData & { target: string; filesScanned: number }):
   return lines.join('\n');
 }
 
+const CHANGE_SIGN = { added: '+', changed: '~', removed: '-' } as const;
+
+/** What an update changes in a package: what runs or connects first, then the files. */
+function changes(c: PackageChangesData): string[] {
+  const kind = {
+    script: t('script'),
+    hook: 'hook',
+    mcp: t('MCP server'),
+    skill: t('skill'),
+    agent: t('agent'),
+    command: t('command'),
+    instruction: t('instruction'),
+  };
+  const lines = c.items.map((i) => {
+    const from = i.previousDetail ? `${i.previousDetail} → ` : '';
+    return `  ${CHANGE_SIGN[i.change]} ${kind[i.kind]} ${i.name}${i.detail ? `: ${from}${i.detail}` : ''}`;
+  });
+  const { added, changed, removed } = c.files;
+  if (added.length + changed.length + removed.length === 0)
+    return [`  = ${t('nothing in the package itself: only the rest of its repository changed')}`];
+  lines.push(
+    `  ${t('Files: {0} changed, {1} added, {2} removed', [changed.length, added.length, removed.length])}`,
+  );
+  if (c.compareUrl) lines.push(`  ${c.compareUrl}`);
+  return lines;
+}
+
 export function plan(data: ChangeData): string {
   const lines: string[] = [];
   const scope = data.scope === 'user' ? t('user') : t('project');
@@ -141,6 +170,8 @@ export function plan(data: ChangeData): string {
       );
     }
     for (const id of data.removedPackages) lines.push(`  - ${id}`);
+    for (const p of data.packages)
+      if (p.changes) lines.push('', t('What changes in {0}', [p.name]), ...changes(p.changes));
   }
 
   const files = data.files.filter((f) => f.action !== 'unchanged');
@@ -218,6 +249,23 @@ export function list(data: ListData): string {
   ]);
 }
 
+export function skills(data: SkillsData): string {
+  if (data.skills.length === 0) return t('No skill found.');
+  const shown = (tools: string[]): string => {
+    // The tools found here say more than the 16 that could read the folder.
+    const here = tools.filter((x) => (data.detected as string[]).includes(x));
+    return (here.length > 0 ? here : tools).join(',');
+  };
+  return table([
+    [t('SKILL'), t('TOOLS'), t('SOURCE')],
+    ...data.skills.map((s) => [
+      s.name,
+      shown(s.tools),
+      [...new Set(s.copies.map((c) => c.package ?? t('yours ({0})', [c.path])))].join(', '),
+    ]),
+  ]);
+}
+
 export function outdated(data: OutdatedData): string {
   const rows = data.packages.filter((p) => p.outdated || p.latest !== p.current);
   if (rows.length === 0) return t('All packages are up to date.');
@@ -280,12 +328,15 @@ export function info(data: InfoData): string {
   const section = (title: string, items: string[]): void => {
     if (items.length > 0) lines.push(t('{0}: {1}', [title, items.join(', ')]));
   };
+  if (data.examples?.length)
+    lines.push('', t('What you can ask it:'), ...data.examples.map((e) => `  - ${e}`));
   lines.push('');
   section(t('Skills'), c.skills);
   section(t('Agents'), c.agents);
   section(t('Commands'), c.commands);
   section(t('Instructions'), c.instructions);
   section(t('Hooks'), c.hooks);
+  section(t('Scripts'), c.scripts ?? []);
   for (const m of data.mcpServers)
     lines.push(
       t('MCP server: {0} — {1}', [

@@ -11,6 +11,7 @@ import type {
   RegistryExportData,
   ScanCommandData,
   SearchData,
+  SkillsData,
 } from '../src/types.js';
 import { cleanupTmp, commit, demoPackage, gitRepo, listTree, sandbox, tmpDir, writeTree } from './helpers.js';
 
@@ -25,7 +26,7 @@ describe('contrat JSON de ahub', () => {
       command: 'version',
       ok: true,
       error: null,
-      data: { schemaVersion: '1.2', version: AHUB_VERSION },
+      data: { schemaVersion: '1.3', version: AHUB_VERSION },
     });
     const init = await sb.json(['init', '--name', 'mon-projet', '--tool', 'claude,cursor']);
     expect(init.envelope.data).toMatchObject({
@@ -416,5 +417,85 @@ describe('mode texte', () => {
     expect(help.code).toBe(0);
     expect(help.out).toContain('Catalog and manager');
     expect(help.out).toContain('registry');
+  });
+});
+
+describe('skills of each tool, and copies from one to another', () => {
+  const skill = (name: string) => `---\nname: ${name}\ndescription: What ${name} does.\n---\n\nDo it.\n`;
+
+  it('lists them, then copies those of the user after the plan is agreed to', async () => {
+    const sb = await sandbox();
+    await writeTree(sb.home, {
+      '.claude/skills/my-notes/SKILL.md': skill('my-notes'),
+      '.claude/skills/other/SKILL.md': skill('other'),
+      '.codex/config.toml': '',
+    });
+    const list = await sb.json<SkillsData>(['skills', '--global']);
+    expect(list.envelope.data).toMatchObject({
+      scope: 'user',
+      detected: ['claude', 'codex'],
+      skills: [
+        {
+          name: 'my-notes',
+          description: 'What my-notes does.',
+          tools: ['claude', 'cursor', 'opencode'],
+          copies: [{ path: '.claude/skills/my-notes' }],
+        },
+        { name: 'other' },
+      ],
+    });
+    expect((await sb.json<SkillsData>(['skills', '-g', '--tool', 'codex'])).envelope.data!.skills).toEqual(
+      [],
+    );
+    expect((await sb.text(['skills', '-g'])).out).toMatch(
+      /my-notes +claude +yours \(\.claude\/skills\/my-notes\)/,
+    );
+
+    const copy = ['copy', 'my-notes', '--from', 'claude', '--to', 'codex,cursor', '--global'];
+    const refused = await sb.json<ChangeData>(copy);
+    expect(refused.envelope.error!.code).toBe('CONFIRMATION_REQUIRED');
+    const dry = await sb.json<ChangeData>([...copy, '--dry-run']);
+    expect(dry.envelope.data!.files.map((f) => f.path)).toEqual(['.agents/skills/my-notes/SKILL.md']);
+    expect(dry.envelope.warnings).toContainEqual({
+      code: 'SKILL_ALREADY_THERE_NOTICE',
+      message: 'Cursor already has: my-notes. Nothing to copy.',
+    });
+    const done = await sb.json<ChangeData>([...copy, '--yes', '--expect-plan', dry.envelope.data!.planHash]);
+    expect(done.envelope.data!.result!.written).toEqual(['.agents/skills/my-notes/SKILL.md']);
+
+    // Nothing left to copy: said in words, and nothing is written.
+    const again = await sb.json<ChangeData>([...copy, '--yes']);
+    expect(again.code).toBe(0);
+    expect(again.envelope.data).toMatchObject({ files: [], packages: [] });
+    expect(again.envelope.warnings.map((w) => w.code)).toContain('SKILL_ALREADY_THERE_NOTICE');
+    expect((await sb.json(['copy', '--from', 'claude,codex', '--to', 'trae', '-g'])).code).toBe(2);
+  });
+
+  it('says before an update what it adds: a script, a service', async () => {
+    const repo = await gitRepo(demoPackage('1.0.0'), 'v1.0.0');
+    const sb = await sandbox({ [ID]: repo });
+    await sb.json(['add', 'acme/demo-pack#^1.0.0', '--tool', 'claude', '--yes']);
+    await commit(
+      repo,
+      demoPackage('1.1.0', {
+        'apm.yml': `${demoPackage('1.1.0')['apm.yml']}    - name: tracker\n      registry: false\n      transport: http\n      url: https://mcp.example/t\n`,
+        '.apm/skills/hello-skill/run.py': 'print(1)\n',
+      }),
+      'v1.1.0',
+    );
+    const plan = await sb.json<ChangeData>(['update', '--dry-run']);
+    const [pkg] = plan.envelope.data!.packages;
+    expect(pkg!.contents.scripts).toEqual(['.apm/skills/hello-skill/run.py']);
+    expect(pkg!.changes!.items.map((i) => `${i.change} ${i.kind} ${i.name}`)).toEqual([
+      'added script .apm/skills/hello-skill/run.py',
+      'added mcp tracker',
+      'changed skill hello-skill',
+    ]);
+    const { out } = await sb.text(['update', '--dry-run']);
+    expect(out).toContain('What changes in demo-pack');
+    expect(out).toContain('  + script .apm/skills/hello-skill/run.py');
+    expect(out).toContain('  + MCP server tracker: https://mcp.example/t');
+    expect(out).toContain('  Files: 2 changed, 1 added, 0 removed');
+    expect(out).toContain('https://github.com/acme/demo-pack/compare/');
   });
 });

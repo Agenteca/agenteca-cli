@@ -5,6 +5,8 @@ This project follows [Semantic Versioning](https://semver.org/) and the
 
 ## [Unreleased]
 
+## [0.6.0] - 2026-12-22
+
 ### Added
 
 - `ahub skills` lists the skills each tool has, the ones you wrote yourself included; `ahub copy [skill…] --from <tool> --to <tools>` copies them to other tools, with the same plan and the same confirmation as `ahub add`. The original is never changed: a skill of your own becomes a local dependency, deployed to these tools only, and `ahub update` copies its later changes. A skill the other tool already reads is said to be there, not copied twice. MCP servers and hooks written by hand are never copied: their settings may hold secrets.

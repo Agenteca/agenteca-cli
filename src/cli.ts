@@ -154,6 +154,7 @@ function parseTools(value: string | undefined): Target[] | undefined {
 
 interface CommonOpts {
   json?: boolean;
+  verbose?: boolean;
   cwd?: string;
   global?: boolean;
   tool?: string;
@@ -264,6 +265,7 @@ export async function run(argv: string[], io: IO): Promise<number> {
   setLocale(requestedLocale(argv, io.env));
   let exitCode: number = EXIT.OK;
   const wantsJson = argv.includes('--json');
+  const verbose = argv.includes('--verbose');
   let usageOutput = '';
 
   const emit = <T>(command: string, json: boolean, o: Outcome<T>): void => {
@@ -282,7 +284,7 @@ export async function run(argv: string[], io: IO): Promise<number> {
       io.out(JSON.stringify(envelope, null, 2) + '\n');
     } else {
       if (o.human) io.out(o.human.endsWith('\n') ? o.human : `${o.human}\n`);
-      if (warnings.length > 0) io.err(render.warnings(warnings));
+      if (warnings.length > 0) io.err(render.warnings(warnings, verbose));
       if (o.error) io.err(t('Error: {0}\n', [o.error.message]));
     }
     exitCode = o.exit ?? (o.error ? exitCodeFor(o.error.code) : EXIT.OK);
@@ -606,6 +608,7 @@ export async function run(argv: string[], io: IO): Promise<number> {
         ]),
       )
       .option('--cwd <folder>', t('project folder (default: current folder)'))
+      .option('--verbose', t('show every warning, including the remarks meant for the authors of packages'))
       .helpOption('-h, --help', t('show help'));
   const scoped = (cmd: Command): Command =>
     common(cmd).option('-g, --global', t('user scope (~/.apm) instead of the project'));

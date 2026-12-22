@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { clip, search } from '../src/render.js';
+import { clip, search, warnings } from '../src/render.js';
 
 describe('human output', () => {
   it('shortens a long text on a word boundary', () => {
@@ -37,5 +37,26 @@ describe('human output', () => {
       } as unknown as Parameters<typeof search>[0]).split('\n')[0];
     expect(result(['claude', 'cursor'])).toBe('x@agenteca  [claude, cursor]');
     expect(result([...SUPPORTED_TARGETS])).toBe(`x@agenteca  [all ${SUPPORTED_TARGETS.length} tools]`);
+  });
+});
+
+describe('warnings', () => {
+  const list = [
+    { code: 'SKILL_NAME_MISMATCH', message: 'hookify: skills/a/SKILL.md: "name" differs from the folder' },
+    { code: 'HOOK_SCRIPT_BUNDLE_UNSUPPORTED', message: 'hook "hooks" → claude: hook skipped' },
+    { code: 'HOOK_SCRIPT_BUNDLE_UNSUPPORTED', message: 'hook "hooks" → cursor: hook skipped' },
+    { code: 'INSTALL_COUNT_NOTICE', message: 'counts are sent' },
+  ];
+
+  it('says a remark for several tools once, and counts the remarks for authors', () => {
+    expect(warnings(list).split('\n').filter(Boolean)).toEqual([
+      'Warning [HOOK_SCRIPT_BUNDLE_UNSUPPORTED] hook "hooks" → claude, cursor: hook skipped',
+      'Note: counts are sent',
+      '1 remark(s) for the authors of these extensions, about how their files are written: shown with --verbose.',
+    ]);
+  });
+
+  it('shows everything with --verbose', () => {
+    expect(warnings(list, true).split('\n').filter(Boolean)).toHaveLength(4);
   });
 });

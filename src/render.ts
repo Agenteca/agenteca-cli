@@ -52,15 +52,59 @@ const SIGN: Record<string, string> = {
 };
 const short = (sha?: string): string => (sha ? sha.slice(0, 7) : '');
 
-export function warnings(list: Warning[]): string {
-  return list
-    .map((w) =>
-      // Notices inform, they do not warn.
-      w.code.endsWith('_NOTICE')
-        ? t('Note: {0}\n', [w.message])
-        : t('Warning [{0}] {1}\n', [w.code, w.message]),
-    )
-    .join('');
+/**
+ * Remarks about how a package is written (a name, a front matter, a duplicate): useful to its
+ * author, not to whoever installs it, who sees them counted on one line unless --verbose.
+ */
+const AUTHOR_NOTES = new Set([
+  'SKILL_NAME_INVALID',
+  'SKILL_NAME_MISMATCH',
+  'SKILL_FRONTMATTER_INVALID',
+  'SKILL_DESCRIPTION_INVALID',
+  'FRONTMATTER_INVALID',
+  'NAME_INVALID',
+  'DUPLICATE_PRIMITIVE',
+  'HOOK_EMPTY',
+  'HOOK_JSON_INVALID',
+  'SYMLINK_SKIPPED',
+  'FILE_TOO_LARGE',
+  'COMMAND_NAME_UNSUPPORTED',
+  'VERSION_NOT_SEMVER',
+]);
+
+export function warnings(list: Warning[], verbose = false): string {
+  const line = (w: Warning) =>
+    // Notices inform, they do not warn.
+    w.code.endsWith('_NOTICE')
+      ? t('Note: {0}\n', [w.message])
+      : t('Warning [{0}] {1}\n', [w.code, w.message]);
+  if (verbose) return list.map(line).join('');
+  const notes = list.filter((w) => AUTHOR_NOTES.has(w.code));
+  // The same remark for several tools ("… → claude: …", "… → cursor: …") is said once, with the tools.
+  const merged = new Map<string, Warning & { tools: string[] }>();
+  for (const w of list) {
+    if (AUTHOR_NOTES.has(w.code)) continue;
+    const m = / → ([a-z]+):/.exec(w.message);
+    const key = `${w.code}\u0000${m ? w.message.replace(m[0], ' → {tools}:') : w.message}`;
+    const seen = merged.get(key);
+    if (seen && m) seen.tools.push(m[1]!);
+    else if (!seen) merged.set(key, { ...w, tools: m ? [m[1]!] : [] });
+  }
+  const out = [...merged.values()].map((w) =>
+    line(
+      w.tools.length > 1
+        ? { ...w, message: w.message.replace(/ → [a-z]+:/, ` → ${w.tools.join(', ')}:`) }
+        : w,
+    ),
+  );
+  if (notes.length > 0)
+    out.push(
+      t(
+        '{0} remark(s) for the authors of these extensions, about how their files are written: shown with --verbose.\n',
+        [notes.length],
+      ),
+    );
+  return out.join('');
 }
 
 function scanLines(scan: ScanData): string[] {

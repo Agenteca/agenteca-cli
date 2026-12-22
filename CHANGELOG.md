@@ -7,6 +7,7 @@ This project follows [Semantic Versioning](https://semver.org/) and the
 
 ### Changed
 
+- Quieter warnings: a remark repeated for several tools is said once with the tools, and the remarks about how a package is written (names, front matter, duplicates), meant for its author, are counted on one line. `--verbose` shows them all; `--json` is unchanged.
 - The plan lists only the executable items (hooks, MCP servers) that are new: those that the same version of a package already installed for a tool are counted on one line. Before, adding one package re-listed the MCP servers of every package of the project.
 - JSON contract 1.2 (additive): `package` and `alreadyInstalled` on each executable item.
 - `ahub search` says « all 16 tools » for a package that suits every tool, instead of naming the 16.

@@ -1,6 +1,6 @@
 {
   "name": "@agenteca/cli",
-  "version": "0.6.0",
+  "version": "0.7.0",
   "description": "ahub: installs and updates AI agent packages from git repositories into Claude Code, Codex, GitHub Copilot and Cursor.",
   "license": "Apache-2.0",
   "author": "Agenteca <agenteca@proton.me>",
@@ -65,7 +65,7 @@
     "prepublishOnly": "npm run build"
   },
   "dependencies": {
-    "@agenteca/core": "^0.6.0",
+    "@agenteca/core": "^0.7.0",
     "commander": "^12.1.0"
   },
   "devDependencies": {

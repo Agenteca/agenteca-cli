@@ -5,6 +5,8 @@ This project follows [Semantic Versioning](https://semver.org/) and the
 
 ## [Unreleased]
 
+## [0.7.0] - 2026-12-23
+
 ### Added
 
 - `ahub search` and `ahub info` show what a package does in a few words (« Create and edit Word documents » for `docx`), in the language of ahub, when its catalog says it.

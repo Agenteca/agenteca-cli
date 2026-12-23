@@ -309,6 +309,7 @@ export function search(data: SearchData, width = 100): string {
     lines.push(
       `${r.name}@${r.registry}${r.version ? `  ${r.version}` : ''}${tools}${rating}${stars}${installs}`,
     );
+    if (r.title) lines.push(`  ${r.title}`);
     // Two lines of the terminal at most.
     if (r.description) lines.push(`  ${clip(r.description, Math.max(60, (width - 2) * 2))}`);
     lines.push(`  ahub add ${r.name}@${r.registry}`);
@@ -319,6 +320,7 @@ export function search(data: SearchData, width = 100): string {
 
 export function info(data: InfoData): string {
   const lines = [`${data.name}${data.version ? ` ${data.version}` : ''}  (${data.identity})`];
+  if (data.title) lines.push(data.title);
   if (data.description) lines.push(data.description);
   if (data.webUrl) lines.push(data.webUrl);
   if (data.license) lines.push(t('License: {0}', [data.license]));

@@ -49,6 +49,7 @@ beforeAll(async () => {
             id: 1,
             name: 'code-review',
             source: 'acme/code-review#v1.0.0',
+            title: fr ? 'Relire du code' : 'Review code',
             description: fr ? 'Relit une modification' : 'Reviews a diff',
             descriptionLanguage: fr ? 'fr' : null,
             latestVersion: '1.0.0',
@@ -93,7 +94,7 @@ describe('official catalog', () => {
     expect(found.envelope.warnings).toEqual([]);
     const human = (await sb.text(['search', 'review'])).out;
     expect(human).toContain('https://agenteca.example/packages/1');
-    expect(human).toContain('★ 4.5/5 (12)  GitHub ☆ 1234');
+    expect(human).toContain('★ 4.5/5 (12)  GitHub ☆ 1234\n  Review code\n  Reviews a diff');
     expect((await sb.text(['registry', 'list'])).out).toContain('agenteca (official)');
 
     const off = await sb.json(['registry', 'remove', 'agenteca']);
@@ -113,6 +114,7 @@ describe('official catalog', () => {
     expect(info.envelope.ok).toBe(true);
     expect(info.envelope.data).toMatchObject({
       name: 'code-review',
+      title: 'Review code',
       version: '1.0.0',
       dep: 'acme/code-review#v1.0.0',
       commit: 'c'.repeat(40),
@@ -149,11 +151,13 @@ describe('official catalog', () => {
     const found = await sb.json<SearchData>(['search', 'review']);
     expect(found.envelope.data!.results[0]).toMatchObject({
       name: 'code-review',
+      title: 'Relire du code',
       description: 'Relit une modification',
       descriptionLanguage: 'fr',
     });
     const info = await sb.json<InfoData>(['info', 'code-review']);
     expect(info.envelope.data).toMatchObject({
+      title: 'Relire du code',
       description: 'Relit une modification',
       descriptionLanguage: 'fr',
     });

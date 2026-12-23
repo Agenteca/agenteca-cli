@@ -5,6 +5,11 @@ This project follows [Semantic Versioning](https://semver.org/) and the
 
 ## [Unreleased]
 
+### Added
+
+- `ahub search` and `ahub info` show what a package does in a few words (« Create and edit Word documents » for `docx`), in the language of ahub, when its catalog says it.
+- JSON contract 1.4 (additive): `title` on the results of `search` and in `info`.
+
 ## [0.6.0] - 2026-12-22
 
 ### Added

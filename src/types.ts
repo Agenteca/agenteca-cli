@@ -4,7 +4,7 @@
  * by the client used in the extensions.
  */
 
-export const SCHEMA_VERSION = '1.3';
+export const SCHEMA_VERSION = '1.4';
 
 export type ErrorCode =
   | 'USAGE'
@@ -268,6 +268,8 @@ export interface OutdatedData {
 
 export interface SearchResultData {
   name: string;
+  /** What it does in a few words, in the language of ahub when its catalog has it (contract 1.4). */
+  title?: string;
   registry: string;
   source: string;
   description?: string;
@@ -298,6 +300,8 @@ export interface InfoData {
   dep: string;
   identity: string;
   name: string;
+  /** What it does in a few words, in the language of ahub when its catalog has it (contract 1.4). */
+  title?: string;
   version?: string;
   description?: string;
   /** Language of `description` when it is the catalog's translation into the language of ahub. */

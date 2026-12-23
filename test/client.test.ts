@@ -15,7 +15,7 @@ describe('client of the real binary (dist/bin.js)', () => {
 
     const version = await client.version();
     expect(validateEnvelope(version)).toBe(true);
-    expect(version.data!.schemaVersion).toBe('1.3');
+    expect(version.data!.schemaVersion).toBe('1.4');
 
     const plan = await client.plan('add', ['acme/demo-pack@v1.0.0'], { tools: ['cursor'] });
     expect(validateEnvelope(plan)).toBe(true);

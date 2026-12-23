@@ -1500,6 +1500,10 @@
               "name": {
                 "type": "string"
               },
+              "title": {
+                "type": "string",
+                "description": "What the package does in a few words, in the language of ahub when its catalog has it (1.4)."
+              },
               "registry": {
                 "type": "string"
               },
@@ -1611,6 +1615,10 @@
         },
         "name": {
           "type": "string"
+        },
+        "title": {
+          "type": "string",
+          "description": "What the package does in a few words, in the language of ahub when its catalog has it (1.4)."
         },
         "version": {
           "type": "string"

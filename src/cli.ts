@@ -367,6 +367,7 @@ export async function run(argv: string[], io: IO): Promise<number> {
     webUrl?: string;
     apiUrl?: string;
     version?: string;
+    title?: string;
     /** The catalog's description, when it is translated into the language of ahub. */
     translated?: { description: string; language: string };
   }> => {
@@ -414,6 +415,7 @@ export async function run(argv: string[], io: IO): Promise<number> {
       ...(entry.webUrl ? { webUrl: entry.webUrl } : {}),
       ...(entry.apiUrl ? { apiUrl: entry.apiUrl } : {}),
       ...(entry.version ? { version: entry.version } : {}),
+      ...(entry.title ? { title: entry.title } : {}),
       ...(entry.description && entry.descriptionLanguage
         ? { translated: { description: entry.description, language: entry.descriptionLanguage } }
         : {}),
@@ -898,7 +900,7 @@ export async function run(argv: string[], io: IO): Promise<number> {
     .action((pkg: string, opts: CommonOpts & { files?: boolean }) =>
       exec<InfoData>('info', opts, async () => {
         const ctx = contextFor(opts);
-        const { ref, webUrl, apiUrl, version, translated } = await resolveCatalogArg(pkg, ctx);
+        const { ref, webUrl, apiUrl, version, title, translated } = await resolveCatalogArg(pkg, ctx);
         const dep = canonicalDepString(ref);
         const includeText = opts.files === true;
         const [served, examples] = await Promise.all([
@@ -926,6 +928,7 @@ export async function run(argv: string[], io: IO): Promise<number> {
           files: i.files,
           scan: { blocked: i.blocked, summary: summarizeFindings(i.findings), findings: i.findings },
         };
+        if (title) data.title = title;
         if (s.version) data.version = s.version;
         if (s.description) data.description = s.description;
         if (translated) {

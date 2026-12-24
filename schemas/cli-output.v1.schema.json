@@ -363,6 +363,35 @@
       "if": {
         "properties": {
           "command": {
+            "const": "packs"
+          },
+          "data": {
+            "type": "object"
+          }
+        },
+        "required": [
+          "command"
+        ]
+      },
+      "then": {
+        "properties": {
+          "data": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/$defs/packsData"
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "command": {
             "const": "info"
           },
           "data": {
@@ -1600,6 +1629,157 @@
       "required": [
         "query",
         "results",
+        "failures"
+      ],
+      "additionalProperties": true
+    },
+    "packsData": {
+      "type": "object",
+      "description": "Ready-made sets of packages that the catalogs offer for a job (1.5).",
+      "properties": {
+        "packs": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "name": {
+                "type": "string",
+                "description": "Short name: ahub add pack:<name> installs the pack."
+              },
+              "title": {
+                "type": "string"
+              },
+              "description": {
+                "type": "string"
+              },
+              "registry": {
+                "type": "string"
+              },
+              "count": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "webUrl": {
+                "type": "string"
+              },
+              "packages": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "name": {
+                      "type": "string"
+                    },
+                    "title": {
+                      "type": "string",
+                      "description": "What the package does in a few words, in the language of ahub when its catalog has it (1.4)."
+                    },
+                    "registry": {
+                      "type": "string"
+                    },
+                    "source": {
+                      "type": "string"
+                    },
+                    "description": {
+                      "type": "string"
+                    },
+                    "descriptionLanguage": {
+                      "type": "string",
+                      "description": "Language of description when it is the catalog's translation into the language of ahub (fr, es…)."
+                    },
+                    "version": {
+                      "type": "string"
+                    },
+                    "license": {
+                      "type": "string"
+                    },
+                    "tags": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    },
+                    "tools": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    },
+                    "nativePlugin": {
+                      "type": "boolean"
+                    },
+                    "webUrl": {
+                      "type": "string"
+                    },
+                    "stars": {
+                      "type": "integer",
+                      "minimum": 0
+                    },
+                    "installs": {
+                      "type": "integer",
+                      "minimum": 1
+                    },
+                    "rating": {
+                      "type": "object",
+                      "properties": {
+                        "average": {
+                          "type": "number",
+                          "minimum": 1,
+                          "maximum": 5
+                        },
+                        "count": {
+                          "type": "integer",
+                          "minimum": 1
+                        }
+                      },
+                      "required": [
+                        "average",
+                        "count"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "name",
+                    "registry",
+                    "source"
+                  ],
+                  "additionalProperties": true
+                },
+                "description": "The packages of the pack, when one was asked for."
+              }
+            },
+            "required": [
+              "name",
+              "title",
+              "registry",
+              "count"
+            ],
+            "additionalProperties": true
+          }
+        },
+        "failures": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "registry": {
+                "type": "string"
+              },
+              "message": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "registry",
+              "message"
+            ],
+            "additionalProperties": true
+          }
+        }
+      },
+      "required": [
+        "packs",
         "failures"
       ],
       "additionalProperties": true

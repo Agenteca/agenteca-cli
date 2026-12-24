@@ -7,6 +7,7 @@ import type {
   InfoData,
   ListData,
   OutdatedData,
+  PacksData,
   PublishData,
   RegistryListData,
   ScanCommandData,
@@ -121,6 +122,13 @@ export class AhubClient {
     const a = ['search', query];
     if (o.registry) a.push('--registry', o.registry);
     if (o.tool) a.push('--tool', o.tool);
+    return this.run(a);
+  }
+
+  /** The packs of the catalogs, or one of them with its packages. `plan('add', ['pack:<name>'])` installs one. */
+  packs(name?: string, o: { registry?: string } = {}): Promise<Envelope<PacksData>> {
+    const a = ['packs', ...(name ? [name] : [])];
+    if (o.registry) a.push('--registry', o.registry);
     return this.run(a);
   }
 

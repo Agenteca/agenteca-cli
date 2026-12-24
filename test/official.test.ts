@@ -1,8 +1,8 @@
 import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import type { InfoData, RegistryListData, SearchData } from '../src/types.js';
-import { cleanupTmp, sandbox } from './helpers.js';
+import type { ChangeData, InfoData, PacksData, RegistryListData, SearchData } from '../src/types.js';
+import { cleanupTmp, demoPackage, gitRepo, sandbox } from './helpers.js';
 
 let server: Server;
 let url = '';
@@ -31,6 +31,30 @@ beforeAll(async () => {
     }
     if (req.url === '/api/v1/packages/1?lang=en') {
       res.end(JSON.stringify({ id: 1, examples: ['Review my last commit', 42] }));
+      return;
+    }
+    if (req.url === '/api/v1/collections') {
+      res.end(
+        JSON.stringify({
+          items: [
+            {
+              slug: 'writing',
+              title: 'Writing',
+              description: 'Write better.',
+              translations: { fr: { title: 'Écriture', description: 'Écrire mieux.' } },
+              packageCount: 1,
+              webUrl: 'https://agenteca.example/collections/writing',
+            },
+            { slug: 'empty', title: 'Empty', description: '', translations: {}, packageCount: 0 },
+            { slug: '../bad', title: 'Bad', packageCount: 3 },
+          ],
+        }),
+      );
+      return;
+    }
+    if (req.url?.startsWith('/api/v1/packages?') && req.url.includes('collection=writing')) {
+      const item = { id: 5, name: 'demo-pack', source: 'acme/demo-pack#v1.0.0', title: 'Write texts' };
+      res.end(JSON.stringify({ items: [{ ...item, latestVersion: '1.0.0' }] }));
       return;
     }
     if (!req.url?.startsWith('/api/v1/packages?')) {
@@ -105,6 +129,39 @@ describe('official catalog', () => {
     const on = await sb.json(['registry', 'add', url]);
     expect(on.envelope.data).toEqual({ name: 'agenteca', url, kind: 'server', builtIn: true });
     expect((await sb.json<RegistryListData>(['registry', 'list'])).envelope.data!.registries).toHaveLength(1);
+  });
+
+  it('lists the packs, shows one and installs it whole', async () => {
+    const repo = await gitRepo(demoPackage('1.0.0'), 'v1.0.0');
+    const sb = await sandbox({ 'github.com/acme/demo-pack': repo }, { AHUB_DEFAULT_REGISTRY: url });
+    const all = await sb.json<PacksData>(['packs']);
+    expect(all.envelope.data).toEqual({
+      packs: [
+        {
+          name: 'writing',
+          title: 'Writing',
+          description: 'Write better.',
+          registry: 'agenteca',
+          count: 1,
+          webUrl: 'https://agenteca.example/collections/writing',
+        },
+      ],
+      failures: [],
+    });
+    expect((await sb.text(['packs', '--lang', 'fr'])).out).toContain(
+      'Écriture  (1 paquets)\n  Écrire mieux.\n  ahub add pack:writing',
+    );
+    const one = await sb.json<PacksData>(['packs', 'writing']);
+    expect(one.envelope.data!.packs[0]!.packages).toEqual([
+      expect.objectContaining({ name: 'demo-pack', registry: 'agenteca', title: 'Write texts' }),
+    ]);
+    const plan = await sb.json<ChangeData>(['add', 'pack:writing', '--tool', 'claude', '--dry-run']);
+    expect(plan.envelope.data!.packages.map((p) => p.name)).toEqual(['demo-pack']);
+    const done = await sb.json<ChangeData>(['add', 'pack:writing@agenteca', '--tool', 'claude', '--yes']);
+    expect(done.envelope.ok).toBe(true);
+    const none = await sb.json(['add', 'pack:cooking', '--tool', 'claude', '--yes']);
+    expect(none.envelope.error).toMatchObject({ code: 'NOT_FOUND' });
+    expect(none.envelope.error!.message).toContain('writing');
   });
 
   it('shows a package of the catalog from the files its server indexed, with no git', async () => {

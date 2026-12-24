@@ -31,9 +31,12 @@ import {
   loadConfig,
   loadLock,
   loadManifest,
+  loadPack,
+  loadPacks,
   type Locale,
   LOCALES,
   ManifestFile,
+  type Pack,
   type MarketplaceFormat,
   parseCliPackageArg,
   parseDepString,
@@ -84,6 +87,7 @@ import {
   type InitData,
   type ListData,
   type OutdatedData,
+  type PacksData,
   type RegistryData,
   type RegistryExportData,
   type RegistryListData,
@@ -291,6 +295,9 @@ function requestedLocale(argv: string[], env: NodeJS.ProcessEnv): Locale {
 }
 
 /** Entry point of the CLI. Returns the exit code. */
+/** `pack:marketing` or `pack:marketing@agenteca`: every package of a pack. */
+const PACK_ARG = /^pack:([a-z0-9][a-z0-9-]{0,62})(?:@(.+))?$/i;
+
 export async function run(argv: string[], io: IO): Promise<number> {
   setLocale(requestedLocale(argv, io.env));
   let exitCode: number = EXIT.OK;
@@ -355,6 +362,40 @@ export async function run(argv: string[], io: IO): Promise<number> {
 
   /** Registries in use: the configured ones and the official catalog. */
   const registriesInUse = async () => effectiveRegistries(await loadConfig(io.env), io.env);
+
+  /** The packs of every registry, or of a single one; a registry that fails is reported, not fatal. */
+  const listPacks = async (registry: string | undefined, ctx: ProjectContext) => {
+    const registries = await registriesInUse();
+    const selected = registry ? registries.filter((r) => r.name === registry) : registries;
+    if (registry && selected.length === 0)
+      throw new AhubError('NOT_FOUND', t('unknown registry "{0}"', [registry]));
+    const packs: Pack[] = [];
+    const failures: PacksData['failures'] = [];
+    for (const reg of selected) {
+      try {
+        packs.push(...(await loadPacks(reg, registryContext(ctx))));
+      } catch (e) {
+        failures.push({ registry: reg.name, message: e instanceof Error ? e.message : String(e) });
+      }
+    }
+    return { registries, packs, failures };
+  };
+
+  /** One pack with its packages: `marketing`, from the first registry that has it. */
+  const findPack = async (name: string, registry: string | undefined, ctx: ProjectContext) => {
+    const { registries, packs, failures } = await listPacks(registry, ctx);
+    const pack = packs.find((p) => p.name === name.toLowerCase());
+    if (!pack) {
+      const failed = failures.map((f) => `${f.registry}: ${f.message}`).join('; ');
+      throw new AhubError(
+        'NOT_FOUND',
+        t('no pack "{0}". The packs: {1}', [name, packs.map((p) => p.name).join(', ') || '—']) +
+          (failed ? t(' (failed registries: {0})', [failed]) : ''),
+      );
+    }
+    const reg = registries.find((r) => r.name === pack.registry)!;
+    return { ...pack, packages: await loadPack(reg, pack.name, registryContext(ctx)) };
+  };
 
   /** Turns an argument of `add` into a dependency, going through the registries if needed. */
   const resolvePackageArg = async (arg: string, ctx: ProjectContext): Promise<DepRef> =>
@@ -574,7 +615,7 @@ export async function run(argv: string[], io: IO): Promise<number> {
         return stop({
           code: 'SCAN_BLOCKED',
           message: t(
-            'the security scan found {0} critical finding(s): nothing was written. Explicit override: --allow-unsafe',
+            'our security check found {0} serious problem(s): nothing was installed. To install anyway, at your own risk: --allow-unsafe',
             [data.scan.summary.critical],
           ),
         });
@@ -678,7 +719,7 @@ export async function run(argv: string[], io: IO): Promise<number> {
       .option('-y, --yes', t('apply without asking for confirmation'))
       .option('--dry-run', t('compute and show the plan without writing anything'))
       .option('--expect-plan <hash>', t('apply only if the plan has this hash (planHash from a --dry-run)'))
-      .option('--allow-unsafe', t('deploy despite critical security findings'))
+      .option('--allow-unsafe', t('install despite serious security problems, at your own risk'))
       .option(
         '--overwrite <path>',
         t('agree to overwrite or delete this edited file (repeatable)'),
@@ -755,11 +796,20 @@ export async function run(argv: string[], io: IO): Promise<number> {
     program
       .command('add')
       .description(t('add one or more packages and install them'))
-      .argument('<package...>', t('owner/repo[@tag|#ref], git URL, local path, or name[@registry]')),
+      .argument(
+        '<package...>',
+        t('owner/repo[@tag|#ref], git URL, local path, name[@registry], or pack:<name> for a whole pack'),
+      ),
   ).action((pkgs: string[], opts: ChangeOpts) =>
     change('add', withTool(opts), async (ctx) => {
       const add: DepRef[] = [];
-      for (const p of pkgs) add.push(await resolvePackageArg(p, ctx));
+      for (const p of pkgs) {
+        const pack = PACK_ARG.exec(p);
+        if (!pack) add.push(await resolvePackageArg(p, ctx));
+        else
+          for (const e of (await findPack(pack[1]!, pack[2], ctx)).packages)
+            add.push(parseDepString(e.source));
+      }
       return { add, initName: ctx.scope === 'user' ? 'global' : path.basename(ctx.root) };
     }),
   );
@@ -887,6 +937,28 @@ export async function run(argv: string[], io: IO): Promise<number> {
             message: t('every registry is turned off: "ahub registry add <url>"'),
           });
         return { data, warnings, human: render.search(data, process.stdout.columns || 100) };
+      }),
+    );
+
+  common(
+    program
+      .command('packs')
+      .description(t('list the packs, ready-made sets of packages for a job, or show one'))
+      .argument('[name]', t('pack to show, for example marketing')),
+  )
+    .option('--registry <name>', t('limit the search to one registry'))
+    .action((name: string | undefined, opts: CommonOpts & { registry?: string }) =>
+      exec<PacksData>('packs', opts, async () => {
+        const ctx = contextFor(opts);
+        const { packs, failures } = name
+          ? { packs: [await findPack(name.replace(/^pack:/, ''), opts.registry, ctx)], failures: [] }
+          : await listPacks(opts.registry, ctx);
+        const data: PacksData = { packs, failures };
+        const warnings: Warning[] = failures.map((f) => ({
+          code: 'REGISTRY_FAILED',
+          message: `${f.registry} : ${f.message}`,
+        }));
+        return { data, warnings, human: render.packs(data, process.stdout.columns || 100) };
       }),
     );
 

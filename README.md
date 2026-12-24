@@ -6,7 +6,7 @@
 
 The package format is **OpenAPM** (`apm.yml`, `apm.lock.yaml`): a project managed by `ahub` stays readable by the `apm` tool, and the other way round.
 
-> Status: 0.7.0. The official catalog, [agenteca.org](https://agenteca.org), is searched with no setup.
+> Status: 0.8.0. The official catalog, [agenteca.org](https://agenteca.org), is searched with no setup.
 
 ```bash
 npm install -g @agenteca/cli
@@ -32,6 +32,7 @@ ahub add acme/code-review@v1.2.0 --tool claude,cursor
 | `ahub skills`                                   | The skills each tool has, the ones you wrote yourself included.                                         |
 | `ahub copy [skill…] --from <tool> --to <tools>` | Copies skills from one tool to others; the originals are not changed.                                   |
 | `ahub search [terms]`                           | Searches the registries.                                                                                |
+| `ahub packs [name]`                             | The packs: ready-made sets of packages for a job. `ahub add pack:marketing` installs a whole one.       |
 | `ahub info <package>`                           | Shows the content of a package without installing it (`--files` for the text).                          |
 | `ahub scan [target]`                            | Security scan; `--format sarif` for GitHub code scanning.                                               |
 | `ahub registry add\|list\|remove\|export`       | Manages registries; `export` produces a native `marketplace.json`.                                      |

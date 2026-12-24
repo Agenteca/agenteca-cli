@@ -4,6 +4,7 @@ import type {
   InfoData,
   ListData,
   OutdatedData,
+  PacksData,
   PublishData,
   RegistryListData,
   ScanData,
@@ -111,8 +112,13 @@ export function warnings(list: Warning[], verbose = false): string {
 
 function scanLines(scan: ScanData): string[] {
   const { critical, warning, info } = scan.summary;
+  if (scan.findings.length === 0) return [t('Our security check found nothing suspicious.')];
   const lines = [
-    t('Security scan: {0} critical, {1} warning(s), {2} informational', [critical, warning, info]),
+    t('Security check: {0} serious problem(s), {1} unusual thing(s), {2} remark(s)', [
+      critical,
+      warning,
+      info,
+    ]),
   ];
   for (const f of scan.findings)
     lines.push(`  [${f.severity}] ${f.ruleId} ${f.path}:${f.line}:${f.column} — ${f.message}`);
@@ -122,7 +128,7 @@ function scanLines(scan: ScanData): string[] {
 export function scan(data: ScanData & { target: string; filesScanned: number }): string {
   const lines = [t('{0} file(s) scanned in {1}', [data.filesScanned, data.target]), ...scanLines(data)];
   if (data.blocked)
-    lines.push(t('Result: critical findings — a package in this state is refused at installation.'));
+    lines.push(t('Result: serious problems — ahub refuses to install a package in this state.'));
   return lines.join('\n');
 }
 
@@ -207,7 +213,7 @@ export function plan(data: ChangeData): string {
   const executables = data.executables.filter((e) => !e.alreadyInstalled);
   const accepted = data.executables.length - executables.length;
   if (executables.length > 0) {
-    lines.push('', t('Executable items — read them before accepting'));
+    lines.push('', t('Programs and online services — read them before accepting'));
     lines.push(
       table(
         executables.map((e) => [
@@ -222,7 +228,7 @@ export function plan(data: ChangeData): string {
   if (accepted > 0)
     lines.push(
       '',
-      t('{0} executable item(s) already installed, unchanged (listed with --json).', [accepted]),
+      t('{0} program(s) or service(s) already installed, unchanged (listed with --json).', [accepted]),
     );
   lines.push('', ...scanLines(data.scan));
   return lines.join('\n');
@@ -314,6 +320,21 @@ export function search(data: SearchData, width = 100): string {
     if (r.description) lines.push(`  ${clip(r.description, Math.max(60, (width - 2) * 2))}`);
     lines.push(`  ahub add ${r.name}@${r.registry}`);
     if (r.webUrl) lines.push(`  ${r.webUrl}`);
+  }
+  return lines.join('\n');
+}
+
+/** The packs, or the packages of the one asked for. */
+export function packs(data: PacksData, width = 100): string {
+  if (data.packs.length === 0) return t('No pack in the registries.');
+  const lines: string[] = [];
+  for (const p of data.packs) {
+    lines.push(`${p.title}  (${t('{0} packages', [p.count])})`);
+    if (p.description) lines.push(`  ${clip(p.description, Math.max(60, (width - 2) * 2))}`);
+    for (const x of p.packages ?? [])
+      lines.push(`  - ${x.title ? `${x.title} (${x.name})` : x.name}${x.version ? `  ${x.version}` : ''}`);
+    lines.push(`  ahub add pack:${p.name}`);
+    if (p.webUrl) lines.push(`  ${p.webUrl}`);
   }
   return lines.join('\n');
 }

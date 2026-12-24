@@ -4,7 +4,7 @@
  * by the client used in the extensions.
  */
 
-export const SCHEMA_VERSION = '1.4';
+export const SCHEMA_VERSION = '1.5';
 
 export type ErrorCode =
   | 'USAGE'
@@ -291,6 +291,26 @@ export interface SearchResultData {
 export interface SearchData {
   query: string;
   results: SearchResultData[];
+  failures: Array<{ registry: string; message: string }>;
+}
+
+/** A ready-made set of packages that a catalog offers for a job (contract 1.5). */
+export interface PackData {
+  /** Its short name: `ahub add pack:<name>` installs it. */
+  name: string;
+  /** Title and description in the language of ahub, when the catalog has them. */
+  title: string;
+  description?: string;
+  registry: string;
+  /** How many packages it holds. */
+  count: number;
+  webUrl?: string;
+  /** Its packages, when one pack was asked for (`ahub packs <name>`). */
+  packages?: SearchResultData[];
+}
+
+export interface PacksData {
+  packs: PackData[];
   failures: Array<{ registry: string; message: string }>;
 }
 

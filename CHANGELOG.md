@@ -5,6 +5,17 @@ This project follows [Semantic Versioning](https://semver.org/) and the
 
 ## [Unreleased]
 
+## [0.8.0] - 2026-12-24
+
+### Added
+
+- Packs: `ahub packs` lists the ready-made sets of packages that the Agenteca catalog offers for a job (marketing, human resources, legal…), `ahub packs marketing` shows what is in one, and `ahub add pack:marketing` installs it, with one plan to approve.
+- JSON contract 1.5 (additive): command `packs`. `AhubClient` gains `packs()`.
+
+### Changed
+
+- The security check speaks plainly: « serious problem », « unusual thing », and what each finding means for the user. Rules and severities in the JSON output do not change.
+
 ## [0.7.0] - 2026-12-23
 
 ### Added

@@ -26,7 +26,7 @@ describe('contrat JSON de ahub', () => {
       command: 'version',
       ok: true,
       error: null,
-      data: { schemaVersion: '1.4', version: AHUB_VERSION },
+      data: { schemaVersion: '1.5', version: AHUB_VERSION },
     });
     const init = await sb.json(['init', '--name', 'mon-projet', '--tool', 'claude,cursor']);
     expect(init.envelope.data).toMatchObject({
@@ -375,7 +375,7 @@ describe('mode texte', () => {
     const r = await sb.text(['add', 'acme/demo-pack', '--tool', 'claude']);
     expect(r.code).toBe(4);
     expect(r.out).toContain('Files to write');
-    expect(r.out).toContain('Executable items');
+    expect(r.out).toContain('Programs and online services');
     expect(r.err).toContain('confirmation required');
     expect(await listTree(sb.cwd)).toEqual([]);
   });

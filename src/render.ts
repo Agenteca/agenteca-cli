@@ -162,7 +162,7 @@ function changes(c: PackageChangesData): string[] {
 export function plan(data: ChangeData): string {
   const lines: string[] = [];
   const scope = data.scope === 'user' ? t('user') : t('project');
-  lines.push(t('Scope: {0} — tools: {1}', [scope, data.targets.join(', ')]));
+  lines.push(t('Scope: {0} — tools: {1}', [scope, (data.appliesTo ?? data.targets).join(', ')]));
 
   if (data.packages.length > 0 || data.removedPackages.length > 0) {
     lines.push('', t('Packages'));

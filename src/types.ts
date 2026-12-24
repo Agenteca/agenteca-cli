@@ -4,7 +4,7 @@
  * by the client used in the extensions.
  */
 
-export const SCHEMA_VERSION = '1.5';
+export const SCHEMA_VERSION = '1.6';
 
 export type ErrorCode =
   | 'USAGE'
@@ -190,7 +190,13 @@ export interface ChangeData {
   /** To pass back with `--expect-plan` to apply exactly what was shown. */
   planHash: string;
   scope: 'project' | 'user';
+  /** The tools of the project, after the change. */
   targets: Tool[];
+  /**
+   * The tools this change is for: what to show the user, and what `--tool` would name to get the
+   * same plan (contract 1.6).
+   */
+  appliesTo?: Tool[];
   packages: PlannedPackage[];
   removedPackages: string[];
   files: PlannedFileData[];

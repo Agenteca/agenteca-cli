@@ -29,7 +29,7 @@ describe('contrat JSON de ahub', () => {
       command: 'version',
       ok: true,
       error: null,
-      data: { schemaVersion: '1.5', version: ownVersion, coreVersion: AHUB_VERSION },
+      data: { schemaVersion: '1.6', version: ownVersion, coreVersion: AHUB_VERSION },
     });
     const init = await sb.json(['init', '--name', 'mon-projet', '--tool', 'claude,cursor']);
     expect(init.envelope.data).toMatchObject({
@@ -199,6 +199,25 @@ describe('contrat JSON de ahub', () => {
     expect(
       (await sb.json(['add', 'acme/demo-pack', '--tool', 'claude', '--yes', '--allow-unsafe'])).code,
     ).toBe(0);
+  });
+
+  it('a plan names the tools it is for, not every tool of the project', async () => {
+    const skill = (n: string) => ({ 'SKILL.md': `---\nname: ${n}\ndescription: ${n}.\n---\n` });
+    const sb = await sandbox({
+      'github.com/acme/first': await gitRepo(skill('first')),
+      'github.com/acme/second': await gitRepo(skill('second')),
+    });
+    await sb.json(['add', 'acme/first', '--tool', 'claude,codex', '--yes']);
+    const only = ['add', 'acme/second', '--tool', 'claude'];
+    const plan = await sb.json<ChangeData>([...only, '--dry-run']);
+    expect(plan.envelope.data).toMatchObject({ targets: ['claude', 'codex'], appliesTo: ['claude'] });
+    const human = await sb.text([...only, '--dry-run', '--lang', 'en']);
+    expect(human.out).toMatch(/tools: claude$/m);
+
+    // Applied with the same tools, then removed: still Claude Code alone.
+    await sb.json([...only, '--yes']);
+    const remove = await sb.json<ChangeData>(['remove', 'second', '--dry-run']);
+    expect(remove.envelope.data!.appliesTo).toEqual(['claude']);
   });
 
   it('info shows the content before installation', async () => {

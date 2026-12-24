@@ -193,6 +193,7 @@ function nothingToChange(ctx: ProjectContext, targets: Target[], dryRun: boolean
     planHash: sha256Hex('nothing'),
     scope: ctx.scope,
     targets,
+    appliesTo: targets,
     packages: [],
     removedPackages: [],
     files: [],
@@ -212,6 +213,7 @@ function toChangeData(p: PreparedInstall, dryRun: boolean): ChangeData {
     planHash: p.planHash,
     scope: p.ctx.scope,
     targets: p.targets,
+    appliesTo: p.appliesTo,
     packages: p.packages.map((pkg) => {
       const { summary, depth: _depth, ...rest } = pkg;
       return {

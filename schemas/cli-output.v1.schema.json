@@ -1082,6 +1082,30 @@
             ]
           }
         },
+        "appliesTo": {
+          "type": "array",
+          "description": "The tools this change is for: those of the packages it names, brings, updates or removes. The project may have others, in targets (1.6).",
+          "items": {
+            "enum": [
+              "claude",
+              "codex",
+              "copilot",
+              "cursor",
+              "opencode",
+              "antigravity",
+              "codebuddy",
+              "deepseek",
+              "gemini",
+              "junie",
+              "kimi",
+              "mistral",
+              "qoder",
+              "qwen",
+              "trae",
+              "zcode"
+            ]
+          }
+        },
         "packages": {
           "type": "array",
           "items": {

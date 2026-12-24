@@ -5,6 +5,14 @@ This project follows [Semantic Versioning](https://semver.org/) and the
 
 ## [Unreleased]
 
+### Fixed
+
+- The plan names the tools that receive the package, not every tool of the project: adding a package for Claude Code alone, in a project that also uses Codex, no longer says « tools: claude, codex ». The files listed were already right.
+
+### Added
+
+- JSON contract 1.6 (additive): `appliesTo` in the plans, the tools the change is for. `targets` stays the tools of the project.
+
 ## [0.8.1] - 2026-12-24
 
 ### Fixed

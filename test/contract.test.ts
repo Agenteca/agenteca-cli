@@ -250,6 +250,40 @@ describe('contrat JSON de ahub', () => {
     expect((await sb.json(['scan', 'pkg/ok.md'])).code).toBe(0);
   });
 
+  it('update and remove take the names of the catalog, even when the package has another one', async () => {
+    const repo = await gitRepo(demoPackage('1.0.0'), 'v1.0.0');
+    const sb = await sandbox({ [ID]: repo });
+    const catalog = await tmpDir('ahub-cli-catalog-');
+    await writeTree(catalog, {
+      'apm.yml': [
+        'name: catalog-test',
+        'version: 1.0.0',
+        'marketplace:',
+        '  owner: {name: Tests}',
+        '  packages:',
+        '    - {name: acme-tools, source: acme/demo-pack, version: v1.0.0, description: Demo}',
+        '    - {name: other, source: acme/other, description: Something else}',
+        '',
+      ].join('\n'),
+    });
+    await sb.json(['registry', 'add', catalog, '--name', 'tests']);
+    await sb.json(['add', 'acme-tools@tests', '--tool', 'claude', '--yes']);
+
+    for (const name of ['acme-tools@tests', 'acme-tools', 'demo-pack']) {
+      expect((await sb.json(['update', name, '--yes'])).envelope.error, name).toBeNull();
+      const removal = await sb.json<ChangeData>(['remove', name, '--dry-run']);
+      expect(removal.envelope.data!.removedPackages, name).toEqual([ID]);
+    }
+    // In the catalog but not in the project, or in no catalog: the error names what was typed.
+    for (const name of ['other@tests', 'unknown@tests', 'unknown']) {
+      const refused = await sb.json(['remove', name, '--yes']);
+      expect(refused.envelope.error!.code, name).toBe('NOT_FOUND');
+      expect(refused.envelope.error!.message, name).toContain(`"${name}"`);
+    }
+    expect((await sb.json(['remove', 'acme-tools@tests', '--yes'])).envelope.ok).toBe(true);
+    expect((await sb.json<{ packages: unknown[] }>(['list'])).envelope.data!.packages).toEqual([]);
+  });
+
   it('registres : add, list, search, installation par nom, export, remove', async () => {
     const repo = await gitRepo(demoPackage('1.0.0'), 'v1.0.0');
     const sb = await sandbox({ [ID]: repo });

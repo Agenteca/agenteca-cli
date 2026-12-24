@@ -5,6 +5,12 @@ This project follows [Semantic Versioning](https://semver.org/) and the
 
 ## [Unreleased]
 
+## [0.8.1] - 2026-12-24
+
+### Fixed
+
+- `ahub remove pdf@agenteca` and `ahub update pdf@agenteca` work: a package can be removed and updated with the name it was added with, even when the catalog and the package do not call it the same.
+
 ## [0.8.0] - 2026-12-24
 
 ### Added

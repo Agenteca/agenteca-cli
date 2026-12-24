@@ -19,6 +19,7 @@ import {
   listSkills,
   loadCatalog,
   DEFAULT_REGISTRY_NAME,
+  depIdentity,
   effectiveRegistries,
   fetchWithDeadline,
   getLocale,
@@ -400,6 +401,26 @@ export async function run(argv: string[], io: IO): Promise<number> {
   /** Turns an argument of `add` into a dependency, going through the registries if needed. */
   const resolvePackageArg = async (arg: string, ctx: ProjectContext): Promise<DepRef> =>
     (await resolveCatalogArg(arg, ctx)).ref;
+  /**
+   * What `update` and `remove` name, as the manifest knows it. A catalog name (`pdf@agenteca`) stands
+   * for the package `add` installed under that name; anything else is left as typed.
+   */
+  const directDependencies = async (args: string[], ctx: ProjectContext): Promise<string[]> => {
+    const manifest = await loadManifest(ctx);
+    return Promise.all(
+      args.map(async (arg) => {
+        if (!manifest || manifest.findDependency(arg)) return arg;
+        try {
+          if (parseCliPackageArg(arg).type === 'dep') return arg;
+          const identity = depIdentity(await resolvePackageArg(arg, ctx));
+          return manifest.findDependency(identity) ? identity : arg;
+        } catch {
+          // Unknown to the catalogs, or no catalog can be reached: the error names what was typed.
+          return arg;
+        }
+      }),
+    );
+  };
   const resolveCatalogArg = async (
     arg: string,
     ctx: ProjectContext,
@@ -828,7 +849,9 @@ export async function run(argv: string[], io: IO): Promise<number> {
       .description(t('update every package, or the ones named'))
       .argument('[package...]', t('packages to update')),
   ).action((pkgs: string[], opts: ChangeOpts) =>
-    change('update', withTool(opts), async () => ({ update: pkgs.length > 0 ? pkgs : 'all' })),
+    change('update', withTool(opts), async (ctx) => ({
+      update: pkgs.length > 0 ? await directDependencies(pkgs, ctx) : 'all',
+    })),
   );
 
   changing(
@@ -838,7 +861,7 @@ export async function run(argv: string[], io: IO): Promise<number> {
       .description(t('remove packages and all their files'))
       .argument('<package...>', t('packages to remove')),
   ).action((pkgs: string[], opts: ChangeOpts) =>
-    change('remove', withTool(opts), async () => ({ remove: pkgs })),
+    change('remove', withTool(opts), async (ctx) => ({ remove: await directDependencies(pkgs, ctx) })),
   );
 
   const oneTool = (value: string | undefined, option: string): Target => {

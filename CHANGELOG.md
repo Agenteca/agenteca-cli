@@ -5,6 +5,8 @@ This project follows [Semantic Versioning](https://semver.org/) and the
 
 ## [Unreleased]
 
+## [0.8.2] - 2026-12-24
+
 ### Fixed
 
 - The plan names the tools that receive the package, not every tool of the project: adding a package for Claude Code alone, in a project that also uses Codex, no longer says « tools: claude, codex ». The files listed were already right.

@@ -20,13 +20,16 @@ const ID = 'github.com/acme/demo-pack';
 
 describe('contrat JSON de ahub', () => {
   it('version and init', async () => {
+    const ownVersion = JSON.parse(
+      await readFile(new URL('../package.json', import.meta.url), 'utf8'),
+    ).version;
     const sb = await sandbox();
     const v = await sb.json(['version']);
     expect(v.envelope).toMatchObject({
       command: 'version',
       ok: true,
       error: null,
-      data: { schemaVersion: '1.5', version: AHUB_VERSION },
+      data: { schemaVersion: '1.5', version: ownVersion, coreVersion: AHUB_VERSION },
     });
     const init = await sb.json(['init', '--name', 'mon-projet', '--tool', 'claude,cursor']);
     expect(init.envelope.data).toMatchObject({

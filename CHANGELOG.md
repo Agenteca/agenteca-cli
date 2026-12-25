@@ -5,6 +5,17 @@ This project follows [Semantic Versioning](https://semver.org/) and the
 
 ## [Unreleased]
 
+## [0.8.3] - 2026-12-25
+
+### Changed
+
+- The first installation from a large repository downloads what the package needs only, not the whole repository with its history: 0.3 MB and 3 seconds for a skill of `github/awesome-copilot`, instead of 149 MB and 22 seconds.
+- `apm.lock.yaml` is updated once at the next installation: for a package that is a folder of a repository, it records the hash of that folder, under `x-ahub`, instead of the one of the whole repository.
+
+### Fixed
+
+- `ahub remove` takes away the `opencode.json` that `ahub` created, and replaying `ahub install` no longer changes `apm.lock.yaml`.
+
 ## [0.8.2] - 2026-12-24
 
 ### Fixed

@@ -176,6 +176,11 @@ export function plan(data: ChangeData): string {
       );
     }
     for (const id of data.removedPackages) lines.push(`  - ${id}`);
+    const without = data.packages.filter((p) => p.leftOut?.length);
+    if (without.length > 0) {
+      lines.push('', t('Online services left out (add the package by itself to connect them)'));
+      for (const p of without) lines.push(`  ${p.name}: ${p.leftOut!.join(', ')}`);
+    }
     for (const p of data.packages)
       if (p.changes) lines.push('', t('What changes in {0}', [p.name]), ...changes(p.changes));
   }
@@ -329,11 +334,25 @@ export function packs(data: PacksData, width = 100): string {
   if (data.packs.length === 0) return t('No pack in the registries.');
   const lines: string[] = [];
   for (const p of data.packs) {
-    lines.push(`${p.title}  (${t('{0} packages', [p.count])})`);
+    const more = p.offeredCount ? t(', {0} more to choose from', [p.offeredCount]) : '';
+    lines.push(`${p.title}  (${t('{0} packages', [p.count])}${more})`);
     if (p.description) lines.push(`  ${clip(p.description, Math.max(60, (width - 2) * 2))}`);
     for (const x of p.packages ?? [])
       lines.push(`  - ${x.title ? `${x.title} (${x.name})` : x.name}${x.version ? `  ${x.version}` : ''}`);
-    lines.push(`  ahub add pack:${p.name}`);
+    if (p.count > 0 || !p.offered) lines.push(`  ahub add pack:${p.name}`);
+    if (p.offered) {
+      lines.push(`  ${t('To add to it, or to choose:')}`);
+      for (const x of p.offered)
+        lines.push(
+          `  - ${
+            x.choice?.label
+              ? `${[x.choice.brand, x.choice.label].filter(Boolean).join(' · ')} (${x.name})`
+              : (x.title ?? x.name)
+          }`,
+        );
+      const names = [...(p.packages ?? []), p.offered[0]!].map((x) => x.name).join(',');
+      lines.push(`  ahub add pack:${p.name} --only ${names}`);
+    }
     if (p.webUrl) lines.push(`  ${p.webUrl}`);
   }
   return lines.join('\n');

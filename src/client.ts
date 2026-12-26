@@ -36,6 +36,10 @@ export interface ChangeOptions {
   allowUnsafe?: boolean;
   /** Conflicting paths that the user agrees to overwrite. */
   overwrite?: string[];
+  /** With `pack:<name>`: these packages of the pack, by name, rather than those it takes by itself. */
+  only?: string[];
+  /** `false`: without the online services the packages would connect (`add` only). */
+  connections?: false;
 }
 
 /** Transport error: the binary cannot be found or its output is not a valid envelope. */
@@ -111,6 +115,8 @@ export class AhubClient {
     if (o.global) a.push('--global');
     if (o.allowUnsafe) a.push('--allow-unsafe');
     for (const p of o.overwrite ?? []) a.push('--overwrite', p);
+    if (o.only && o.only.length > 0) a.push('--only', o.only.join(','));
+    if (o.connections === false) a.push('--no-connections');
     return a;
   }
 

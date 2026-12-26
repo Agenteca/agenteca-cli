@@ -1027,6 +1027,13 @@
         },
         "changes": {
           "$ref": "#/$defs/packageChanges"
+        },
+        "leftOut": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "Online services the package would connect and that are left out, by name (1.7)."
         }
       },
       "required": [
@@ -1681,7 +1688,12 @@
               },
               "count": {
                 "type": "integer",
-                "minimum": 1
+                "minimum": 0
+              },
+              "offeredCount": {
+                "type": "integer",
+                "minimum": 1,
+                "description": "Packages it only offers, to choose with --only (1.7)."
               },
               "webUrl": {
                 "type": "string"
@@ -1761,6 +1773,38 @@
                         "count"
                       ],
                       "additionalProperties": false
+                    },
+                    "choice": {
+                      "type": "object",
+                      "description": "Place of the package in the pack (1.7).",
+                      "properties": {
+                        "kind": {
+                          "enum": [
+                            "task",
+                            "app"
+                          ]
+                        },
+                        "label": {
+                          "type": "string"
+                        },
+                        "selected": {
+                          "type": "boolean"
+                        },
+                        "connections": {
+                          "type": "boolean",
+                          "description": "false: installed without the online services it would connect by itself."
+                        },
+                        "brand": {
+                          "type": "string",
+                          "description": "Name of the software, for an app."
+                        }
+                      },
+                      "required": [
+                        "kind",
+                        "selected",
+                        "connections"
+                      ],
+                      "additionalProperties": false
                     }
                   },
                   "required": [
@@ -1771,6 +1815,124 @@
                   "additionalProperties": true
                 },
                 "description": "The packages of the pack, when one was asked for."
+              },
+              "offered": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "name": {
+                      "type": "string"
+                    },
+                    "title": {
+                      "type": "string",
+                      "description": "What the package does in a few words, in the language of ahub when its catalog has it (1.4)."
+                    },
+                    "registry": {
+                      "type": "string"
+                    },
+                    "source": {
+                      "type": "string"
+                    },
+                    "description": {
+                      "type": "string"
+                    },
+                    "descriptionLanguage": {
+                      "type": "string",
+                      "description": "Language of description when it is the catalog's translation into the language of ahub (fr, es…)."
+                    },
+                    "version": {
+                      "type": "string"
+                    },
+                    "license": {
+                      "type": "string"
+                    },
+                    "tags": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    },
+                    "tools": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    },
+                    "nativePlugin": {
+                      "type": "boolean"
+                    },
+                    "webUrl": {
+                      "type": "string"
+                    },
+                    "stars": {
+                      "type": "integer",
+                      "minimum": 0
+                    },
+                    "installs": {
+                      "type": "integer",
+                      "minimum": 1
+                    },
+                    "rating": {
+                      "type": "object",
+                      "properties": {
+                        "average": {
+                          "type": "number",
+                          "minimum": 1,
+                          "maximum": 5
+                        },
+                        "count": {
+                          "type": "integer",
+                          "minimum": 1
+                        }
+                      },
+                      "required": [
+                        "average",
+                        "count"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "choice": {
+                      "type": "object",
+                      "description": "Place of the package in the pack (1.7).",
+                      "properties": {
+                        "kind": {
+                          "enum": [
+                            "task",
+                            "app"
+                          ]
+                        },
+                        "label": {
+                          "type": "string"
+                        },
+                        "selected": {
+                          "type": "boolean"
+                        },
+                        "connections": {
+                          "type": "boolean",
+                          "description": "false: installed without the online services it would connect by itself."
+                        },
+                        "brand": {
+                          "type": "string",
+                          "description": "Name of the software, for an app."
+                        }
+                      },
+                      "required": [
+                        "kind",
+                        "selected",
+                        "connections"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "name",
+                    "registry",
+                    "source"
+                  ],
+                  "additionalProperties": true
+                },
+                "description": "The packages it only offers, when one pack was asked for (1.7)."
               }
             },
             "required": [

@@ -46,6 +46,7 @@ beforeAll(async () => {
               webUrl: 'https://agenteca.example/collections/writing',
             },
             { slug: 'empty', title: 'Empty', description: '', translations: {}, packageCount: 0 },
+            { slug: 'sales', title: 'Sales', packageCount: 1, choiceCount: 3 },
             { slug: '../bad', title: 'Bad', packageCount: 3 },
           ],
         }),
@@ -55,6 +56,30 @@ beforeAll(async () => {
     if (req.url?.startsWith('/api/v1/packages?') && req.url.includes('collection=writing')) {
       const item = { id: 5, name: 'demo-pack', source: 'acme/demo-pack#v1.0.0', title: 'Write texts' };
       res.end(JSON.stringify({ items: [{ ...item, latestVersion: '1.0.0' }] }));
+      return;
+    }
+    if (req.url?.startsWith('/api/v1/packages?') && req.url.includes('collection=sales')) {
+      const item = (id: number, name: string, choice: object) => ({
+        id,
+        name,
+        source: `acme/kit/${name}`,
+        title: `Title of ${name}`,
+        choice,
+      });
+      res.end(
+        JSON.stringify({
+          items: [
+            item(6, 'meetings', {
+              kind: 'task',
+              label: 'Prepare a meeting',
+              selected: true,
+              connections: false,
+            }),
+            item(7, 'proposals', { kind: 'task', label: 'Write a proposal', selected: false }),
+            item(8, 'crm', { kind: 'app', label: 'Contacts', selected: false }),
+          ],
+        }),
+      );
       return;
     }
     if (!req.url?.startsWith('/api/v1/packages?')) {
@@ -145,6 +170,7 @@ describe('official catalog', () => {
           count: 1,
           webUrl: 'https://agenteca.example/collections/writing',
         },
+        { name: 'sales', title: 'Sales', registry: 'agenteca', count: 1, offeredCount: 2 },
       ],
       failures: [],
     });
@@ -223,5 +249,63 @@ describe('official catalog', () => {
     const enInfo = await en.json<InfoData>(['info', 'code-review']);
     expect(enInfo.envelope.data!.description).toBeUndefined();
     expect(enInfo.envelope.data!.descriptionLanguage).toBeUndefined();
+  });
+
+  it('installs what a pack takes, or what is chosen in it, without the services nobody asked for', async () => {
+    const skill = (name: string) => `---\nname: ${name}\ndescription: Do ${name}.\n---\n`;
+    const server = (name: string) => ({ type: 'http', url: `https://${name}.example/mcp` });
+    const kit = await gitRepo({
+      'meetings/.claude-plugin/plugin.json': '{"name":"meetings"}',
+      'meetings/skills/meetings/SKILL.md': skill('meetings'),
+      'meetings/.mcp.json': JSON.stringify({ mcpServers: { crm: server('crm'), chat: server('chat') } }),
+      'proposals/SKILL.md': skill('proposals'),
+      'crm/.claude-plugin/plugin.json': '{"name":"crm"}',
+      'crm/.mcp.json': JSON.stringify({ mcpServers: { crm: server('crm') } }),
+    });
+    const sb = await sandbox({ 'github.com/acme/kit': kit }, { AHUB_DEFAULT_REGISTRY: url });
+    const names = (r: { envelope: { data: ChangeData | null } }) =>
+      r.envelope.data!.packages.map((p) => [p.name, p.contents.mcpServers, p.leftOut ?? []]);
+
+    const list = await sb.json<PacksData>(['packs']);
+    expect(list.envelope.data!.packs.find((p) => p.name === 'sales')).toMatchObject({
+      count: 1,
+      offeredCount: 2,
+    });
+    const shown = (await sb.json<PacksData>(['packs', 'sales'])).envelope.data!.packs[0]!;
+    expect(shown.packages!.map((p) => p.name)).toEqual(['meetings']);
+    expect(shown.offered!.map((p) => [p.name, p.choice!.kind])).toEqual([
+      ['proposals', 'task'],
+      ['crm', 'app'],
+    ]);
+    expect((await sb.text(['packs', 'sales'])).out).toContain(
+      'ahub add pack:sales --only meetings,proposals',
+    );
+
+    const whole = await sb.json<ChangeData>(['add', 'pack:sales', '--tool', 'claude', '--dry-run']);
+    expect(names(whole)).toEqual([['meetings', [], ['crm', 'chat']]]);
+    expect((await sb.text(['add', 'pack:sales', '--tool', 'claude', '--dry-run'])).out).toContain(
+      'meetings: crm, chat',
+    );
+    const args = ['add', 'pack:sales', '--only', 'meetings,crm', '--tool', 'claude'];
+    const chosen = await sb.json<ChangeData>([...args, '--yes']);
+    expect(names(chosen)).toEqual([
+      ['meetings', [], ['crm', 'chat']],
+      ['crm', ['crm'], []],
+    ]);
+    // Added by itself, a package connects what it brings; the pack does not take that away afterwards.
+    const alone = await sb.json<ChangeData>(['add', 'acme/kit/meetings', '--tool', 'claude', '--yes']);
+    expect(names(alone)[0]).toEqual(['meetings', ['crm', 'chat'], []]);
+    const again = await sb.json<ChangeData>(['add', 'pack:sales', '--tool', 'claude', '--dry-run']);
+    expect(names(again)[0]).toEqual(['meetings', ['crm', 'chat'], []]);
+    const off = await sb.json<ChangeData>(['add', 'acme/kit/meetings', '--no-connections', '--dry-run']);
+    expect(names(off)[0]).toEqual(['meetings', [], ['crm', 'chat']]);
+
+    const unknown = await sb.json(['add', 'pack:sales', '--only', 'crm,other', '--dry-run']);
+    expect(unknown.envelope.error).toMatchObject({
+      code: 'NOT_FOUND',
+      message: expect.stringContaining('other'),
+    });
+    const alonely = await sb.json(['add', 'acme/kit/crm', '--only', 'crm', '--dry-run']);
+    expect(alonely.envelope.error?.code).toBe('USAGE');
   });
 });

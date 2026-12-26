@@ -5,6 +5,18 @@ This project follows [Semantic Versioning](https://semver.org/) and the
 
 ## [Unreleased]
 
+## [0.9.0] - 2026-12-26
+
+### Added
+
+- `ahub packs <name>` shows what a pack takes by itself, then what it offers: other tasks, and the software it can connect to. `ahub add pack:<name> --only <list>` installs the ones you choose.
+- `ahub add … --no-connections` leaves out the online services that the packages would connect. The choice is kept by later installations and updates.
+- Contract 1.7: `choice` on the packages of a pack, `offered` and `offeredCount` on the packs, `leftOut` on the packages of a plan.
+
+### Changed
+
+- What a pack installs comes without the online services it would connect by itself: only the software you choose is connected.
+
 ## [0.8.6] - 2026-12-26
 
 ### Fixed

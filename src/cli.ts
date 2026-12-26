@@ -298,6 +298,13 @@ function requestedLocale(argv: string[], env: NodeJS.ProcessEnv): Locale {
 }
 
 /** Entry point of the CLI. Returns the exit code. */
+/** The names of a comma-separated option. */
+const listOf = (value: string): string[] =>
+  value
+    .split(',')
+    .map((x) => x.trim())
+    .filter(Boolean);
+
 /** `pack:marketing` or `pack:marketing@agenteca`: every package of a pack. */
 const PACK_ARG = /^pack:([a-z0-9][a-z0-9-]{0,62})(?:@(.+))?$/i;
 
@@ -397,7 +404,13 @@ export async function run(argv: string[], io: IO): Promise<number> {
       );
     }
     const reg = registries.find((r) => r.name === pack.registry)!;
-    return { ...pack, packages: await loadPack(reg, pack.name, registryContext(ctx)) };
+    const all = await loadPack(reg, pack.name, registryContext(ctx));
+    const offered = all.filter((e) => e.choice?.selected === false);
+    return {
+      ...pack,
+      packages: all.filter((e) => !offered.includes(e)),
+      ...(offered.length > 0 ? { offered } : {}),
+    };
   };
 
   /** Turns an argument of `add` into a dependency, going through the registries if needed. */
@@ -822,17 +835,50 @@ export async function run(argv: string[], io: IO): Promise<number> {
       .argument(
         '<package...>',
         t('owner/repo[@tag|#ref], git URL, local path, name[@registry], or pack:<name> for a whole pack'),
+      )
+      .option('--only <list>', t('with pack:<name>: these packages of the pack, comma-separated'))
+      .option(
+        '--no-connections',
+        t(
+          'leave out the online services the packages would connect; a package that is only a connection keeps it',
+        ),
       ),
-  ).action((pkgs: string[], opts: ChangeOpts) =>
+  ).action((pkgs: string[], opts: ChangeOpts & { only?: string; connections?: boolean }) =>
     change('add', withTool(opts), async (ctx) => {
       const add: DepRef[] = [];
+      const only = opts.only ? new Set(listOf(opts.only)) : undefined;
+      if (only && !pkgs.some((p) => PACK_ARG.test(p)))
+        throw new AhubError('USAGE', t('--only goes with a pack: ahub add pack:<name> --only <packages>'));
+      const known = (await loadManifest(ctx))?.manifest.apm ?? [];
       for (const p of pkgs) {
         const pack = PACK_ARG.exec(p);
-        if (!pack) add.push(await resolvePackageArg(p, ctx));
-        else
-          for (const e of (await findPack(pack[1]!, pack[2], ctx)).packages)
-            add.push(parseDepString(e.source));
+        if (!pack) {
+          const ref = await resolvePackageArg(p, ctx);
+          add.push(opts.connections === false ? { ...ref, connections: false } : ref);
+          continue;
+        }
+        const { packages, offered = [] } = await findPack(pack[1]!, pack[2], ctx);
+        const chosen = only ? [...packages, ...offered].filter((e) => only.has(e.name)) : packages;
+        chosen.forEach((e) => only?.delete(e.name));
+        if (chosen.length === 0 && !only)
+          throw new AhubError(
+            'USAGE',
+            t(
+              'the pack "{0}" takes nothing by itself: choose among its packages with --only. They are: {1}',
+              [pack[1]!, offered.map((e) => e.name).join(', ')],
+            ),
+          );
+        for (const e of chosen) {
+          const ref = parseDepString(e.source);
+          // A package that is there with its online services keeps them.
+          const own = known.find((d) => depIdentity(d) === depIdentity(ref));
+          const without =
+            opts.connections === false ||
+            (e.choice?.connections === false && (!own || own.connections === false));
+          add.push(without ? { ...ref, connections: false } : ref);
+        }
       }
+      if (only?.size) throw new AhubError('NOT_FOUND', t('not in the pack: {0}', [[...only].join(', ')]));
       return { add, initName: ctx.scope === 'user' ? 'global' : path.basename(ctx.root) };
     }),
   );

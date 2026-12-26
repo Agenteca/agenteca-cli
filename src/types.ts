@@ -4,7 +4,7 @@
  * by the client used in the extensions.
  */
 
-export const SCHEMA_VERSION = '1.6';
+export const SCHEMA_VERSION = '1.7';
 
 export type ErrorCode =
   | 'USAGE'
@@ -140,6 +140,8 @@ export interface PlannedPackage {
   previousCommit?: string;
   targets: Tool[];
   contents: PackageContents;
+  /** Online services the package would connect and that are left out, by name (contract 1.7). */
+  leftOut?: string[];
   /** For an update, when the version installed can still be read (contract 1.3). */
   changes?: PackageChangesData;
 }
@@ -292,6 +294,22 @@ export interface SearchResultData {
   rating?: { average: number; count: number };
   /** Installs reported to an Agenteca catalog (only when there are some). */
   installs?: number;
+  /** Its place in the pack that was asked for, when the catalog says it (contract 1.7). */
+  choice?: PackChoiceData;
+}
+
+/** What a package is for in a pack (contract 1.7). */
+export interface PackChoiceData {
+  /** `task`: something to have done; `app`: the software to connect to. */
+  kind: 'task' | 'app';
+  /** The task in a few words, or what the software is for, in the language of ahub when known. */
+  label?: string;
+  /** Name of the software, for an `app`. */
+  brand?: string;
+  /** Taken with the pack; the others are only offered. */
+  selected: boolean;
+  /** `false`: the pack installs it without the online services it would connect by itself. */
+  connections: boolean;
 }
 
 export interface SearchData {
@@ -308,11 +326,15 @@ export interface PackData {
   title: string;
   description?: string;
   registry: string;
-  /** How many packages it holds. */
+  /** How many packages it installs. */
   count: number;
+  /** How many more it offers, to choose with `ahub add pack:<name> --only <names>` (contract 1.7). */
+  offeredCount?: number;
   webUrl?: string;
   /** Its packages, when one pack was asked for (`ahub packs <name>`). */
   packages?: SearchResultData[];
+  /** The packages it only offers, when one pack was asked for (contract 1.7). */
+  offered?: SearchResultData[];
 }
 
 export interface PacksData {

@@ -6,7 +6,7 @@
 
 The package format is **OpenAPM** (`apm.yml`, `apm.lock.yaml`): a project managed by `ahub` stays readable by the `apm` tool, and the other way round.
 
-> Status: 0.10.0. The official catalog, [agenteca.org](https://agenteca.org), is searched with no setup.
+> Status: 0.10.1. The official catalog, [agenteca.org](https://agenteca.org), is searched with no setup.
 
 ```bash
 npm install -g @agenteca/cli
@@ -56,6 +56,8 @@ The address can be the one of the "Clone" button, with a folder after it. In a G
 ```bash
 ahub add https://gitlab.example.com/acme/team/skills.git/packs/review
 ```
+
+Everyone's git signs in its own way, so `apm.yml` keeps `git@host:owner/repo` as `host/owner/repo`, read with HTTPS, as `apm` does. To keep SSH, write the address as `ssh://git@host/owner/repo.git`.
 
 ## Safeguards
 

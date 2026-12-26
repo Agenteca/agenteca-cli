@@ -5,6 +5,12 @@ This project follows [Semantic Versioning](https://semver.org/) and the
 
 ## [Unreleased]
 
+## [0.10.1] - 2026-12-26
+
+### Fixed
+
+- `ahub info` and `ahub add` on an installed package, named as `ahub list` names it, read it where the project found it: with the port, SSH or the subgroup that this name does not say. The page of such a package did not open in the app and in the editors.
+
 ## [0.10.0] - 2026-12-26
 
 ### Added

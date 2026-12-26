@@ -1,10 +1,11 @@
 import { readFileSync } from 'node:fs';
 import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
+import { join } from 'node:path';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { credentialsPath, signedFetch, storeCredential, tokenFor } from '../src/account.js';
 import type { AccountData } from '../src/types.js';
-import { cleanupTmp, sandbox } from './helpers.js';
+import { cleanupTmp, gitRepo, sandbox } from './helpers.js';
 
 /** A server of a company: it shows its private catalog to Camille's token only, like the real one. */
 const PACKAGE = {
@@ -68,6 +69,28 @@ async function member() {
   expect(login.err).toBe('');
   return { sb, added, login };
 }
+
+describe('private repositories', () => {
+  it('reads an installed package where the project found it, whatever the lists call it', async () => {
+    const repo = await gitRepo({
+      'skills/pdf/SKILL.md': '---\nname: pdf\ndescription: Reads PDF files.\n---\n\nRead it.\n',
+    });
+    const sb = await sandbox({ 'git.example.com/acme/team/tools': repo });
+    const address = 'ssh://git@git.example.com:7999/acme/team/tools.git/skills/pdf';
+    expect((await sb.json(['add', address, '--tool', 'claude', '--yes'])).code).toBe(0);
+    const [listed] = (await sb.json(['list'])).envelope.data.packages;
+    expect(listed.identity).toBe('git.example.com/acme/team/tools/skills/pdf');
+    expect((await sb.json(['info', listed.identity])).envelope.data.dep).toBe(address);
+    expect((await sb.json(['add', listed.identity, '--tool', 'codex', '--yes'])).code).toBe(0);
+    // Installed for the person rather than for a project.
+    const own = await sandbox({ 'git.example.com/acme/team/tools': repo });
+    expect((await own.json(['add', address, '--global', '--tool', 'claude', '--yes'])).code).toBe(0);
+    expect((await own.json(['info', listed.identity])).envelope.data.dep).toBe(address);
+    expect(readFileSync(join(sb.cwd, 'apm.yml'), 'utf8')).toContain(
+      'git: ssh://git@git.example.com:7999/acme/team/tools.git',
+    );
+  });
+});
 
 describe('private catalogs', () => {
   it('shows nothing before signing in, and says how to', async () => {

@@ -443,6 +443,23 @@ export async function run(argv: string[], io: IO): Promise<number> {
       }),
     );
   };
+  /**
+   * A package named as the lists name it (`git.example.com/acme/skills`) is read where the project
+   * found it: that name does not say the port, SSH, nor where the repository ends.
+   */
+  const asInstalled = async (ref: DepRef, ctx: ProjectContext): Promise<DepRef> => {
+    if (ref.kind !== 'git' || ref.form !== 'shorthand') return ref;
+    let known: DepRef | undefined;
+    // `info` is not asked for a project or for the person: the package may be of either.
+    for (const at of [ctx, createContext({ cwd: io.cwd, env: io.env, global: true })]) {
+      const manifest = await loadManifest(at).catch(() => undefined);
+      known ??= manifest?.manifest.apm.find((d) => depIdentity(d) === depIdentity(ref));
+    }
+    if (!known) return ref;
+    const { alias: _alias, skills: _skills, targets: _targets, connections: _connections, ...place } = known;
+    delete place.ref;
+    return { ...place, ...(ref.ref ? { ref: ref.ref } : {}) };
+  };
   const resolveCatalogArg = async (
     arg: string,
     ctx: ProjectContext,
@@ -456,7 +473,7 @@ export async function run(argv: string[], io: IO): Promise<number> {
     translated?: { description: string; language: string };
   }> => {
     const parsed = parseCliPackageArg(arg);
-    if (parsed.type === 'dep') return { ref: parseDepString(parsed.dep) };
+    if (parsed.type === 'dep') return { ref: await asInstalled(parseDepString(parsed.dep), ctx) };
     const registries = await registriesInUse();
     if (registries.length === 0) {
       throw new AhubError(

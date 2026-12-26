@@ -5,6 +5,12 @@ This project follows [Semantic Versioning](https://semver.org/) and the
 
 ## [Unreleased]
 
+## [0.8.5] - 2026-12-26
+
+### Fixed
+
+- The files that a skill, an agent or a command names outside its folder are installed with it (`../../CONNECTORS.md`, `${CLAUDE_PLUGIN_ROOT}/scripts/…`): the assistant was sent to files that were not there. They go in `.agents/shared/<publisher>-<package>/`, and are listed in the plan like the rest.
+
 ## [0.8.4] - 2026-12-26
 
 ### Added

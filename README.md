@@ -6,7 +6,7 @@
 
 The package format is **OpenAPM** (`apm.yml`, `apm.lock.yaml`): a project managed by `ahub` stays readable by the `apm` tool, and the other way round.
 
-> Status: 0.8.4. The official catalog, [agenteca.org](https://agenteca.org), is searched with no setup.
+> Status: 0.8.5. The official catalog, [agenteca.org](https://agenteca.org), is searched with no setup.
 
 ```bash
 npm install -g @agenteca/cli
@@ -172,7 +172,7 @@ Limits observed:
 - `apm install --frozen` compares every file with what `apm` itself would write: in a project installed by `ahub`, run `apm install` once first, or use `ahub install --frozen`.
 - `apm` 1.0 installs a Claude Code plugin as a plugin, not as files. `ahub` leaves it alone: it lists it, and says to use `apm` to update or remove it.
 - The two tools do not write the same file for a Claude Code agent or command (`ahub` adds the `name:` field that the Claude Code documentation requires). Where `apm` has already been used, `ahub` therefore leaves these files as they are until their package changes; `apm` 1.0 then asks to move them aside.
-- A link from a skill to a file outside its folder: `apm` rewrites it to its own copy in `apm_modules/`, `ahub` leaves it as the author wrote it. In a project for several tools, `apm install` then asks to move that skill aside, and changes nothing until you do.
+- A link from a skill to a file outside its folder: `apm` rewrites it to its own copy in `apm_modules/`, `ahub` to the one it installs in `.agents/shared/`. In a project for several tools that include Cursor, `apm install` may then stop on the MCP servers `ahub` wrote for Cursor: it leaves them as they are.
 - Hooks are not handled the same way: `apm` records them in `.claude/apm-hooks.json`, `ahub` in the lockfile. A hook added by one is not removed by the other.
 - `apm` keeps a second register in the lockfile, `deployments:`; `ahub` takes it out when it changes something, and `apm` makes it again.
 - `apm` 0.35 does not keep the `x-ahub` extension: after its `install`, `ahub` no longer knows which configuration entries it had merged. `apm` 1.0 keeps it.

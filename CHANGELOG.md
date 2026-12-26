@@ -5,6 +5,12 @@ This project follows [Semantic Versioning](https://semver.org/) and the
 
 ## [Unreleased]
 
+## [0.8.6] - 2026-12-26
+
+### Fixed
+
+- In a project received from someone else, with its `apm.lock.yaml`, the plan lists the programs and online services that are not on this computer yet. It said "already installed, unchanged" for them.
+
 ## [0.8.5] - 2026-12-26
 
 ### Fixed

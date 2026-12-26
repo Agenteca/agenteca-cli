@@ -5,6 +5,8 @@ This project follows [Semantic Versioning](https://semver.org/) and the
 
 ## [Unreleased]
 
+## [0.10.0] - 2026-12-26
+
 ### Added
 
 - Private catalogs: `ahub search`, `info`, `packs` and `add` read an Agenteca server with the account signed in to it (`ahub login --registry <name>`). The sign-in is only sent to its own server, and never to read the official public catalog.

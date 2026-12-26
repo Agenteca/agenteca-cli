@@ -6,7 +6,7 @@
  */
 import { chmod, mkdir, readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
-import { configPath, git } from '@agenteca/core';
+import { configPath, DEFAULT_REGISTRY_URL, git } from '@agenteca/core';
 import { t } from './i18n.js';
 import type { ErrorCode, FindingData, PublishData } from './types.js';
 
@@ -26,8 +26,11 @@ export class CliError extends Error {
 export interface Credential {
   /** API token of the Agenteca server (named `ahub` in the account). */
   token: string;
-  /** GitHub token from the device flow: proves, at each publication, that the user maintains the repository. */
-  githubToken: string;
+  /**
+   * GitHub token from the device flow: proves, at each publication, that the user maintains the
+   * repository. Absent when the user gave an API token of the server instead (`--with-token`).
+   */
+  githubToken?: string;
   login: string;
   savedAt: string;
 }
@@ -75,6 +78,36 @@ export async function forgetCredential(env: NodeJS.ProcessEnv, url: string): Pro
   delete data.registries[key(url)];
   await saveCredentials(env, data);
   return true;
+}
+
+const within = (url: string, base: string): boolean => {
+  const asked = key(url);
+  return asked === base || ['/', '?'].some((c) => asked.startsWith(base + c));
+};
+
+/**
+ * The token to read a catalog as the account signed in to it: a server only shows its private
+ * catalogs to their members. Never for the public catalog, which everyone reads without saying who
+ * they are.
+ */
+export async function tokenFor(env: NodeJS.ProcessEnv, url: string): Promise<string | undefined> {
+  if (within(url, DEFAULT_REGISTRY_URL)) return undefined;
+  const { registries } = await loadCredentials(env);
+  const base = Object.keys(registries)
+    .filter((b) => within(url, b))
+    .sort((a, b) => b.length - a.length)[0];
+  return base === undefined ? undefined : registries[base]!.token;
+}
+
+/** `fetch` that adds the account of the person to the requests for a server they signed in to. */
+export function signedFetch(env: NodeJS.ProcessEnv, base: typeof fetch = fetch): typeof fetch {
+  return (async (input: string | URL | Request, init?: RequestInit) => {
+    const token = await tokenFor(env, input instanceof Request ? input.url : String(input));
+    if (!token) return base(input, init);
+    const headers = new Headers(init?.headers);
+    headers.set('authorization', `Bearer ${token}`);
+    return base(input, { ...init, headers });
+  }) as typeof fetch;
 }
 
 // --- Requests to the server ----------------------------------------------------------
@@ -210,6 +243,17 @@ export async function deviceLogin(
   };
 }
 
+/** Signs in with an API token that the user created on the server: for one without GitHub, or for a CI. */
+export async function tokenLogin(base: string, given: string, fetchFn: typeof fetch): Promise<Credential> {
+  const token = given.trim();
+  if (!/^[\x21-\x7e]+$/.test(token)) throw new CliError('USAGE', t('no API token received'));
+  const cred: Credential = { token, login: '', savedAt: new Date().toISOString() };
+  const me = await call<{ login?: string | null; email?: string }>(fetchFn, `${base}/api/v1/me`, { token });
+  if (me.status !== 200)
+    throw new CliError('AUTH_REQUIRED', t('{0} refused the sign-in: {1}', [base, serverMessage(me)]));
+  return { ...cred, login: me.body.login ?? me.body.email ?? '' };
+}
+
 /** The account of a stored sign-in, as the server sees it now. */
 export async function whoami(base: string, cred: Credential, fetchFn: typeof fetch): Promise<string> {
   const me = await call<{ login?: string | null; email?: string }>(fetchFn, `${base}/api/v1/me`, {
@@ -218,7 +262,7 @@ export async function whoami(base: string, cred: Credential, fetchFn: typeof fet
   if (me.status === 401)
     throw new CliError('AUTH_REQUIRED', t('the sign-in to {0} is no longer valid: run "ahub login"', [base]));
   if (me.status !== 200) throw new CliError('REGISTRY_FAILED', serverMessage(me));
-  return me.body.login ?? cred.login;
+  return me.body.login ?? me.body.email ?? cred.login;
 }
 
 /** Closes the session on the server (the token is revoked); the local copy is removed by the caller. */
@@ -305,17 +349,20 @@ export async function publishRequest(
   dryRun: boolean,
   fetchFn: typeof fetch,
 ): Promise<PublishData> {
-  const access = await call(fetchFn, `${base}/api/v1/auth/github/token`, {
-    method: 'PUT',
-    token: cred.token,
-    json: { accessToken: cred.githubToken },
-  });
-  if (access.status === 401 || access.status === 403)
-    throw new CliError(
-      'AUTH_REQUIRED',
-      t('sign in to {0} again: "ahub login" ({1})', [base, serverMessage(access)]),
-    );
-  if (access.status !== 200) throw new CliError('REGISTRY_FAILED', serverMessage(access));
+  // Signed in with an API token: the server decides on the rights of the account alone.
+  if (cred.githubToken) {
+    const access = await call(fetchFn, `${base}/api/v1/auth/github/token`, {
+      method: 'PUT',
+      token: cred.token,
+      json: { accessToken: cred.githubToken },
+    });
+    if (access.status === 401 || access.status === 403)
+      throw new CliError(
+        'AUTH_REQUIRED',
+        t('sign in to {0} again: "ahub login" ({1})', [base, serverMessage(access)]),
+      );
+    if (access.status !== 200) throw new CliError('REGISTRY_FAILED', serverMessage(access));
+  }
   const res = await call<Preview & Published>(fetchFn, `${base}/api/v1/packages`, {
     token: cred.token,
     json: {

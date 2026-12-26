@@ -51,6 +51,7 @@ import {
   scanFiles,
   searchRegistries,
   setLocale,
+  settleRepository,
   summarizeFindings,
   sha256Hex,
   SUPPORTED_TARGETS,
@@ -68,6 +69,9 @@ import {
   credentialFor,
   deviceLogin,
   forgetCredential,
+  signedFetch,
+  tokenFor,
+  tokenLogin,
   originSource,
   publishRequest,
   revoke,
@@ -111,6 +115,8 @@ export interface IO {
   isTTY: boolean;
   /** Asks a question and returns the answer; absent outside a terminal. */
   ask?(question: string): Promise<string>;
+  /** Reads a secret: typed without being shown in a terminal, otherwise the whole standard input. */
+  secret?(question: string): Promise<string>;
 }
 
 interface Outcome<T> {
@@ -364,6 +370,7 @@ export async function run(argv: string[], io: IO): Promise<number> {
     git: ctx.git,
     home: ctx.home,
     cwd: ctx.scope === 'user' ? io.cwd : ctx.root,
+    fetch: signedFetch(io.env),
   });
 
   const interactive = (opts: CommonOpts): boolean => io.isTTY && !opts.json && typeof io.ask === 'function';
@@ -511,7 +518,7 @@ export async function run(argv: string[], io: IO): Promise<number> {
     includeText: boolean,
   ): Promise<Awaited<ReturnType<typeof inspectPackage>> | undefined> => {
     try {
-      const get = fetchWithDeadline(15_000);
+      const get = fetchWithDeadline(15_000, signedFetch(io.env));
       const base = `${apiUrl}/versions/${encodeURIComponent(version)}`;
       const headers = { accept: 'application/json' };
       const [detail, listing] = await Promise.all([
@@ -549,7 +556,7 @@ export async function run(argv: string[], io: IO): Promise<number> {
   /** Examples of requests a catalog gives for a package, in the language of ahub; none on any problem. */
   const readExamples = async (apiUrl: string): Promise<string[]> => {
     try {
-      const res = await fetchWithDeadline(5000)(`${apiUrl}?lang=${getLocale()}`, {
+      const res = await fetchWithDeadline(5000, signedFetch(io.env))(`${apiUrl}?lang=${getLocale()}`, {
         headers: { accept: 'application/json' },
       });
       const { examples } = (res.ok ? await res.json() : {}) as { examples?: unknown };
@@ -582,7 +589,7 @@ export async function run(argv: string[], io: IO): Promise<number> {
           ...(p.version ? { version: p.version } : {}),
           targets: p.targets,
         })),
-        { ...registryContext(ctx), fetch: doFetch },
+        { ...registryContext(ctx), fetch: signedFetch(io.env, doFetch) },
       );
       if (reports.length === 0) return [];
       if (!config.installCountNotice) {
@@ -1191,7 +1198,12 @@ export async function run(argv: string[], io: IO): Promise<number> {
         await saveConfig(config, io.env);
         return {
           data: reg,
-          human: t('Registry "{0}" added ({1} package(s)).', [reg.name, catalog.entries.length]),
+          human:
+            t('Registry "{0}" added ({1} package(s)).', [reg.name, catalog.entries.length]) +
+            // A server does not say that it has private catalogs: it shows an empty one.
+            (reg.kind === 'server' && !(await tokenFor(io.env, reg.url))
+              ? `\n${t('To also see its private catalogs, sign in: ahub login --registry {0}', [reg.name])}`
+              : ''),
         };
       }),
     );
@@ -1250,6 +1262,13 @@ export async function run(argv: string[], io: IO): Promise<number> {
           kind: inferRegistryKind(source),
         };
         const { catalog, diagnostics } = await loadCatalog(reg, registryContext(ctx));
+        // The other tools need the address of the repository alone, and the folder apart.
+        for (const e of catalog.entries) {
+          const ref = parseDepString(e.source);
+          if (!ref.unsure) continue;
+          await settleRepository(ref, ctx.git);
+          e.source = canonicalDepString(ref);
+        }
         const out = exportMarketplace(catalog, opts.format, { includeAll: opts.all === true });
         const data: RegistryExportData = {
           format: opts.format,
@@ -1296,6 +1315,8 @@ export async function run(argv: string[], io: IO): Promise<number> {
     if (!cred) throw new CliError('AUTH_REQUIRED', t('not signed in to {0}: run "ahub login"', [reg.url]));
     return cred;
   };
+  /** `@login` of GitHub, or the email address of an account that has none. */
+  const account = (login: string): string => (login.includes('@') ? login : `@${login}`);
   const registryOption = (cmd: Command): Command =>
     cmd.option('--registry <name>', t('Agenteca server to use (default: the official catalog)'));
   const list = (value: string | undefined): string[] =>
@@ -1308,10 +1329,21 @@ export async function run(argv: string[], io: IO): Promise<number> {
     common(
       program
         .command('login')
-        .description(t('sign in to an Agenteca server with your GitHub account, to publish packages')),
+        .description(t('sign in to an Agenteca server, to publish packages or to read its private catalogs'))
+        .option('--with-token', t('read an API token of the server on the standard input, without GitHub')),
     ),
-  ).action((opts: CommonOpts & { registry?: string }) =>
+  ).action((opts: CommonOpts & { registry?: string; withToken?: boolean }) =>
     exec<AccountData>('login', opts, async () => {
+      if (opts.withToken) {
+        const reg = await serverRegistry(opts.registry);
+        const given = await io.secret?.(t('API token of {0}: ', [reg.url]));
+        const cred = await tokenLogin(reg.url, given ?? '', fetchWithDeadline(15_000));
+        await storeCredential(io.env, reg.url, cred);
+        return {
+          data: { registry: reg.name, url: reg.url, login: cred.login, signedIn: true },
+          human: t('Signed in to {0} as {1}.', [reg.url, account(cred.login)]),
+        };
+      }
       // The code to enter on GitHub has to be read before the command ends: not for --json.
       if (opts.json)
         throw new CliError(
@@ -1328,7 +1360,7 @@ export async function run(argv: string[], io: IO): Promise<number> {
       await storeCredential(io.env, reg.url, cred);
       return {
         data: { registry: reg.name, url: reg.url, login: cred.login, signedIn: true },
-        human: t('Signed in to {0} as @{1}.', [reg.url, cred.login]),
+        human: t('Signed in to {0} as {1}.', [reg.url, account(cred.login)]),
       };
     }),
   );
@@ -1341,7 +1373,7 @@ export async function run(argv: string[], io: IO): Promise<number> {
       const login = await whoami(reg.url, await signedInTo(reg), fetchWithDeadline(15_000));
       return {
         data: { registry: reg.name, url: reg.url, login, signedIn: true },
-        human: t('Signed in to {0} as @{1}.', [reg.url, login]),
+        human: t('Signed in to {0} as {1}.', [reg.url, account(login)]),
       };
     }),
   );
@@ -1352,15 +1384,21 @@ export async function run(argv: string[], io: IO): Promise<number> {
     exec<AccountData>('logout', opts, async () => {
       const reg = await serverRegistry(opts.registry);
       const cred = await credentialFor(io.env, reg.url);
-      if (cred) await revoke(reg.url, cred, fetchWithDeadline(15_000));
+      // An API token that the user created may be in use elsewhere: only the copy of ahub goes.
+      if (cred?.githubToken) await revoke(reg.url, cred, fetchWithDeadline(15_000));
       await forgetCredential(io.env, reg.url);
       return {
         data: { registry: reg.name, url: reg.url, login: null, signedIn: false },
         human: cred
-          ? t('Signed out of {0}. To also withdraw the access of Agenteca to your GitHub account: {1}', [
-              reg.url,
-              'https://github.com/settings/applications',
-            ])
+          ? !cred.githubToken
+            ? t(
+                'Signed out of {0}. Your API token still works: delete it on that server if you no longer use it.',
+                [reg.url],
+              )
+            : t('Signed out of {0}. To also withdraw the access of Agenteca to your GitHub account: {1}', [
+                reg.url,
+                'https://github.com/settings/applications',
+              ])
           : t('Not signed in to {0}.', [reg.url]),
       };
     }),

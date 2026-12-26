@@ -43,6 +43,20 @@ Common options: `--tool` (or `--target`), `--global`, `--json`, `--yes`, `--dry-
 
 `owner/repo@tag` is a convenience of the command line: the manifest always receives the OpenAPM form `owner/repo#tag`.
 
+## Private repositories
+
+`ahub` uses the git of your computer: a private repository installs as soon as `git clone` works with it, on GitHub, GitLab, Bitbucket, Azure DevOps or a server of your company. If git has never signed in to it, do it once:
+
+```bash
+git ls-remote https://gitlab.example.com/acme/team/skills.git
+```
+
+The address can be the one of the "Clone" button, with a folder after it. In a GitLab subgroup, `.git` tells where the repository ends; without it, `ahub` asks the host:
+
+```bash
+ahub add https://gitlab.example.com/acme/team/skills.git/packs/review
+```
+
 ## Safeguards
 
 - **Security scan.** A critical finding (invisible Unicode characters, `curl … | sh` in a script or a hook) blocks the installation. In Markdown documentation, `curl … | sh` is a warning. Explicit override: `--allow-unsafe`.
@@ -141,6 +155,18 @@ ahub registry add agenteca/agenteca-registry
 ```bash
 ahub registry add ./my-catalog
 ```
+
+An Agenteca server shows its private catalogs only to their members. Sign in to it, with GitHub or with an API token of that server, and `ahub search`, `info` and `add` read them with your account:
+
+```bash
+ahub login --registry catalog-example-org
+```
+
+```bash
+ahub login --registry catalog-example-org --with-token < token.txt
+```
+
+Your sign-in is only sent to the server it was made for, and never to read the official public catalog.
 
 A repository or a folder serves as a registry if it contains an `apm.yml` with a `marketplace:` block, or a `marketplace.json` in the Claude Code, Copilot CLI, Codex or Cursor format.
 

@@ -5,6 +5,15 @@ This project follows [Semantic Versioning](https://semver.org/) and the
 
 ## [Unreleased]
 
+### Added
+
+- Private catalogs: `ahub search`, `info`, `packs` and `add` read an Agenteca server with the account signed in to it (`ahub login --registry <name>`). The sign-in is only sent to its own server, and never to read the official public catalog.
+- `ahub login --with-token` reads an API token of the server on the standard input, for a server without GitHub or for a CI.
+
+### Fixed
+
+- Private repositories, GitLab subgroups, Azure DevOps and Bitbucket servers (see `@agenteca/core`).
+
 ## [0.9.0] - 2026-12-26
 
 ### Added

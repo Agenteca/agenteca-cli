@@ -74,7 +74,7 @@ export interface Sandbox {
   /** Runs the CLI in text mode. */
   text(
     args: string[],
-    opts?: { isTTY?: boolean; answers?: string[] },
+    opts?: { isTTY?: boolean; answers?: string[]; stdin?: string },
   ): Promise<{ code: number; out: string; err: string; questions: string[] }>;
   /** Runs the CLI with --json and validates the output against the contract's schema. */
   json<T = any>(args: string[]): Promise<{ code: number; envelope: Envelope<T> }>;
@@ -108,6 +108,7 @@ export async function sandbox(
         return answers.shift() ?? '';
       };
     }
+    if (opts.stdin !== undefined) io.secret = async () => opts.stdin!;
     const code = await run(args, io);
     return { code, out, err, questions };
   };

@@ -1,5 +1,7 @@
 #!/usr/bin/env node
 import { createInterface } from 'node:readline/promises';
+import { Writable } from 'node:stream';
+import { text } from 'node:stream/consumers';
 import { type IO, run } from './cli.js';
 import { t } from './i18n.js';
 
@@ -10,6 +12,18 @@ const io: IO = {
   out: (s) => process.stdout.write(s),
   err: (s) => process.stderr.write(s),
   isTTY,
+  secret: async (question) => {
+    if (process.stdin.isTTY !== true) return text(process.stdin);
+    process.stderr.write(question);
+    const nowhere = new Writable({ write: (_chunk, _encoding, done) => done() });
+    const rl = createInterface({ input: process.stdin, output: nowhere, terminal: true });
+    try {
+      return await rl.question('');
+    } finally {
+      rl.close();
+      process.stderr.write('\n');
+    }
+  },
 };
 if (isTTY) {
   io.ask = async (question) => {

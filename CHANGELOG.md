@@ -5,6 +5,23 @@ This project follows [Semantic Versioning](https://semver.org/) and the
 
 ## [Unreleased]
 
+## [0.8.4] - 2026-12-26
+
+### Added
+
+- The license of a skill is installed next to it. When its folder has none, the nearest `LICENSE`, `COPYING` or `NOTICE` above it in the repository goes along.
+
+### Changed
+
+- Works with `apm` 1.0, the tool of Microsoft that shares the same files. `ahub` refused any project where `apm install` had run since that version (« lockfile version "4" is not recognised »).
+- A plugin that `apm` installed as a plugin of Claude Code is listed, and left to it: `ahub update` and `ahub remove` say to use `apm`, where they would have left it active.
+
+### Fixed
+
+- After an `apm install` in a project of `ahub`, some skills disappeared: those whose license is not in their folder.
+- An MCP server whose author left the address empty is no longer written in the configuration of the tools, where it could not work. A warning names it.
+- `ahub update` and `ahub remove` accept the name that `ahub list` shows, also for the agents that `apm` installed.
+
 ## [0.8.3] - 2026-12-25
 
 ### Changed

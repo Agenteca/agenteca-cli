@@ -1,5 +1,5 @@
 import { execFile } from 'node:child_process';
-import { readFile } from 'node:fs/promises';
+import { readFile, rm } from 'node:fs/promises';
 import path from 'node:path';
 import { promisify } from 'node:util';
 import { afterAll, describe, expect, it } from 'vitest';
@@ -10,9 +10,9 @@ import { cleanupTmp, listTree, sandbox, writeTree } from './helpers.js';
  * Interoperability with the reference tool `apm` (Microsoft APM).
  *
  * These tests only run if AHUB_INTEROP_APM points to the `apm` binary
- * (pinned version: 0.35.0). They are offline: the package is local.
+ * (1.0.1; 0.35.0 passes too). They are offline: the package is local.
  *
- *   python3 -m venv .venv && .venv/bin/pip install apm-cli==0.35.0
+ *   python3 -m venv .venv && .venv/bin/pip install apm-cli==1.0.1
  *   AHUB_INTEROP_APM=$PWD/.venv/bin/apm npm test
  */
 const APM = process.env.AHUB_INTEROP_APM;
@@ -32,12 +32,12 @@ async function apm(cwd: string, home: string, args: string[]): Promise<string> {
     env: { PATH: process.env.PATH, HOME: home, APM_NON_INTERACTIVE: '1' },
   });
   const output = `${stdout}${stderr}`;
-  // apm 0.35.0 exits with code 0 even when it fails: its output is read instead.
+  // apm 0.35.0 exits with code 0 even when it fails: its output is read too.
   if (/\[x\]/.test(output)) throw new Error(`apm ${args.join(' ')} failed:\n${output}`);
   return output;
 }
 
-describe.skipIf(!APM)('interoperability with apm 0.35.0', () => {
+describe.skipIf(!APM)('interoperability with apm', () => {
   it('apm accepts a project installed by ahub', async () => {
     const sb = await sandbox();
     await writeTree(sb.cwd, LOCAL_PKG);
@@ -71,7 +71,14 @@ describe.skipIf(!APM)('interoperability with apm 0.35.0', () => {
       ['.claude/agents/reviewer.md', 'update'],
       ['.claude/skills/hello/SKILL.md', 'unchanged'],
     ]);
-    expect(await apm(sb.cwd, sb.home, ['install'])).toContain('Installed 1 APM dependency');
+    // apm 1.0 takes our agent for its own edited by hand: it asks to move it aside.
+    if (/version 0\./.test(await apm(sb.cwd, sb.home, ['--version'])))
+      expect(await apm(sb.cwd, sb.home, ['install'])).toContain('Installed 1 APM dependency');
+    else {
+      await rm(path.join(sb.cwd, '.claude/agents/reviewer.md'));
+      expect(await apm(sb.cwd, sb.home, ['install'])).toContain('[*]');
+      expect(await readFile(path.join(sb.cwd, 'apm.lock.yaml'), 'utf8')).toMatch(/lockfile_version: ["']4/);
+    }
 
     expect((await sb.json(['remove', 'local-pkg', '--yes'])).code).toBe(0);
     expect((await listTree(sb.cwd)).filter((f) => f.startsWith('.claude/') && f !== '.claude/.keep')).toEqual(

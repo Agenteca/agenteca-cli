@@ -6,7 +6,7 @@
 
 The package format is **OpenAPM** (`apm.yml`, `apm.lock.yaml`): a project managed by `ahub` stays readable by the `apm` tool, and the other way round.
 
-> Status: 0.8.3. The official catalog, [agenteca.org](https://agenteca.org), is searched with no setup.
+> Status: 0.8.4. The official catalog, [agenteca.org](https://agenteca.org), is searched with no setup.
 
 ```bash
 npm install -g @agenteca/cli
@@ -160,19 +160,22 @@ A report never slows an install down by more than a few seconds and never makes 
 
 ## Interoperability with `apm`
 
-Checked against `apm` 0.35.0, in both directions: `apm install` accepts a project installed by `ahub`, and `ahub` reads and replays a project installed by `apm`.
+Checked against `apm` 1.0.1 (and 0.35.0), in both directions: `apm install` accepts a project installed by `ahub` and keeps its versions, and `ahub` reads and replays a project installed by `apm`.
 
 - Automated (`test/interop.test.ts`, enabled by `AHUB_INTEROP_APM`): a local package, offline.
-- Tried by hand on 14 November 2026: a package in a subfolder of a public GitHub repository, with a hook and an MCP server.
+- Tried on 25 December 2026 with the 124 packages of the Agenteca catalog that `apm` installs for Claude Code: `ahub`, `apm`, `ahub`, then `apm` again.
 
-To get there, `ahub` writes three details the specification leaves open the way `apm` does: `repo_url: _local/<folder>` for a local package, the `mcp_target_servers` field, and `"type": "stdio"` in `.mcp.json`. It also reads `apm`'s identity form (`repo_url` without the host, `host` separately).
+To get there, `ahub` writes `apm.lock.yaml` with the forms `apm` looks for, and installs the license of a skill next to it, as `apm` does.
 
 Limits observed:
 
-- The two tools do not write the same file for a Claude Code agent or command (`ahub` adds the `name:` field that the Claude Code documentation requires). Alternating between the two tools therefore rewrites these files every time.
+- `apm install --frozen` compares every file with what `apm` itself would write: in a project installed by `ahub`, run `apm install` once first, or use `ahub install --frozen`.
+- `apm` 1.0 installs a Claude Code plugin as a plugin, not as files. `ahub` leaves it alone: it lists it, and says to use `apm` to update or remove it.
+- The two tools do not write the same file for a Claude Code agent or command (`ahub` adds the `name:` field that the Claude Code documentation requires). Where `apm` has already been used, `ahub` therefore leaves these files as they are until their package changes; `apm` 1.0 then asks to move them aside.
+- A link from a skill to a file outside its folder: `apm` rewrites it to its own copy in `apm_modules/`, `ahub` leaves it as the author wrote it. In a project for several tools, `apm install` then asks to move that skill aside, and changes nothing until you do.
 - Hooks are not handled the same way: `apm` records them in `.claude/apm-hooks.json`, `ahub` in the lockfile. A hook added by one is not removed by the other.
-- `apm` keeps a `deployments:` register in the lockfile; `ahub` keeps it without updating it.
-- `apm` does not keep the `x-ahub` extension: after an `apm install`, `ahub` no longer knows which configuration entries it had merged.
+- `apm` keeps a second register in the lockfile, `deployments:`; `ahub` takes it out when it changes something, and `apm` makes it again.
+- `apm` 0.35 does not keep the `x-ahub` extension: after its `install`, `ahub` no longer knows which configuration entries it had merged. `apm` 1.0 keeps it.
 
 In practice: both tools read the same project, but pick one to install and remove.
 

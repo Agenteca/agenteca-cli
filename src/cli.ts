@@ -348,7 +348,15 @@ const listOf = (value: string): string[] =>
 /** `pack:marketing` or `pack:marketing@agenteca`: every package of a pack. */
 const PACK_ARG = /^pack:([a-z0-9][a-z0-9-]{0,62})(?:@(.+))?$/i;
 
-export async function run(argv: string[], io: IO): Promise<number> {
+export async function run(argv: string[], terminal: IO): Promise<number> {
+  const { ask } = terminal;
+  /** `out` alone writes a text as it is: what other programs read. */
+  const io: IO = {
+    ...terminal,
+    err: (s) => terminal.err(render.plain(s)),
+    ...(ask ? { ask: (question) => ask(render.plain(question)) } : {}),
+  };
+  const say = (text: string): void => io.out(render.plain(text));
   setLocale(requestedLocale(argv, io.env));
   let exitCode: number = EXIT.OK;
   const wantsJson = argv.includes('--json');
@@ -370,7 +378,7 @@ export async function run(argv: string[], io: IO): Promise<number> {
       };
       io.out(JSON.stringify(envelope, null, 2) + '\n');
     } else {
-      if (o.human) io.out(o.human.endsWith('\n') ? o.human : `${o.human}\n`);
+      if (o.human) say(o.human.endsWith('\n') ? o.human : `${o.human}\n`);
       if (warnings.length > 0) io.err(render.warnings(warnings, verbose));
       if (o.error) io.err(t('Error: {0}\n', [o.error.message]));
     }
@@ -835,7 +843,7 @@ export async function run(argv: string[], io: IO): Promise<number> {
         opts.force ? [] : fileConflicts.filter((c) => !overwrite.has(c.path));
       const changed = hasChanges(prepared);
 
-      if (!opts.json && changed) io.out(`${render.plan(data)}\n`);
+      if (!opts.json && changed) say(`${render.plan(data)}\n`);
       if (uncovered().length > 0) {
         if (interactive(opts)) {
           for (const c of uncovered()) {
@@ -1793,7 +1801,7 @@ export async function run(argv: string[], io: IO): Promise<number> {
                 t('add --yes to publish, or --dry-run to only see what would be published'),
                 preview,
               );
-            io.out(render.publish(preview) + '\n\n');
+            say(render.publish(preview) + '\n\n');
             if (!(await yes(t('Publish {0} on {1}?', [preview.name, reg.name]))))
               return { data: preview, human: t('Nothing published.') };
           }

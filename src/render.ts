@@ -21,6 +21,13 @@ import { t } from './i18n.js';
 /** Text rendering, for humans. The stable contract is the --json output, not this text. */
 
 /** Columns a string takes in a terminal: CJK characters take two, combining marks none. */
+/**
+ * What a terminal shows, without the characters that give it orders: names and descriptions are written by
+ * strangers, and one could otherwise erase a warning, or show something else than what is there.
+ */
+export const plain = (text: string): string =>
+  text.replace(/[\x00-\x08\x0b-\x1f\x7f-\x9f\u202a-\u202e\u2066-\u2069]/g, '');
+
 function displayWidth(text: string): number {
   let width = 0;
   for (const ch of text) {

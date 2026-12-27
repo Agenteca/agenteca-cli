@@ -1,7 +1,13 @@
 import { describe, expect, it } from 'vitest';
-import { clip, search, warnings } from '../src/render.js';
+import { clip, plain, search, warnings } from '../src/render.js';
 
 describe('human output', () => {
+  it('gives no order to the terminal', () => {
+    expect(plain('Fine\u001b[2J\u001b]0;x\u0007 \u009b1A\r\u202eabc\u2069\n\tNext « é » 中文')).toBe(
+      'Fine[2J]0;x 1Aabc\n\tNext « é » 中文',
+    );
+  });
+
   it('shortens a long text on a word boundary', () => {
     expect(clip('Short text.', 40)).toBe('Short text.');
     expect(clip('Use this skill whenever the user wants to do anything with PDF files.', 40)).toBe(

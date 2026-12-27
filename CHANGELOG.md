@@ -16,6 +16,10 @@ This project follows [Semantic Versioning](https://semver.org/) and the
 
 - Signed in to agenteca.org, `ahub` tells it who is asking only to read a private space. The public catalog is still read without an account.
 
+### Security
+
+- What `ahub` shows in a terminal no longer holds the characters that give it orders: the description of a package could erase a warning or change its colors. The JSON output is unchanged.
+
 ## [0.10.2] - 2026-12-27
 
 ### Fixed

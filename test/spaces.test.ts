@@ -267,6 +267,21 @@ describe('signing in to a private space', () => {
 });
 
 describe('installing from a private space', () => {
+  it('gives no order to the terminal, whatever the texts of an extension hold', async () => {
+    const trap = 'Fine\u001b[2J\u001b]0;x\u0007\u009b1A\r\u202e.';
+    world.extensions[12]!.name = `invoices${trap}`;
+    const sb = await person('bob');
+    const { out } = await sb.text(['search', 'invoices']);
+    expect(out).toContain('invoicesFine[2J]0;x1A.');
+    expect(out).not.toMatch(/[\u0000-\u0009\u000b-\u001f\u007f-\u009f\u202e]/);
+    // Programs read the text as it is.
+    const { results } = (await sb.json<SearchData>(['search', 'invoices'])).envelope.data!;
+    expect(results[0]!.name).toBe(`invoices${trap}`);
+    const refused = await sb.text(['add', trap]);
+    expect(refused.err).toContain('Fine[2J');
+    expect(refused.err).not.toContain('\u001b');
+  });
+
   it('finds its extensions first, and installs them by any of their names', async () => {
     const sb = await person('bob');
     const { results } = (await sb.json<SearchData>(['search'])).envelope.data!;

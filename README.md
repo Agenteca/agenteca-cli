@@ -59,6 +59,28 @@ ahub add https://gitlab.example.com/acme/team/skills.git/packs/review
 
 Everyone's git signs in its own way, so `apm.yml` keeps `git@host:owner/repo` as `host/owner/repo`, read with HTTPS, as `apm` does. To keep SSH, write the address as `ssh://git@host/owner/repo.git`.
 
+## Private spaces
+
+A company can show the extensions of its own git repositories to its people in a private space of an Agenteca server. Sign in once with an account that is in the space:
+
+```bash
+ahub login
+```
+
+`ahub spaces` lists your spaces, `ahub search` shows their extensions before those of the public catalog, and they install by name, like any other:
+
+```bash
+ahub add monthly-report@acme-7k2d
+```
+
+- **The server decides, each time.** It gives the files to the people who see the extension at that moment, and reads the repository of the company with its own access: you need no account on GitHub, GitLab or Bitbucket. What you no longer see is neither installed nor updated; `ahub remove` still takes it off.
+- **The current version only.** A space has no older versions. When `ahub install` finds another version than the lockfile, it installs it and says so; `--frozen` refuses.
+- **What the space lets you install from the public catalog.** An administrator can keep it to a list of accepted packages, or to nothing. `ahub search` and `packs` then show the rest no more, and `add` refuses it (`NOT_ACCEPTED`), whatever way it is named. What an accepted package brings by itself comes with it. A package installed before stays, but is not updated. With several spaces, each of them has to accept. The last rule read still applies offline.
+- **What this rule is not.** It holds what goes through `ahub`, and what is built on it, for someone signed in. It does not lock a computer: signing out lifts it, and git or a browser do not know it.
+- **What the server learns.** `ahub` tells a server who you are only if you have a private space there, and only to read that space (`ahub spaces` asks every server you signed in to; with `--known`, only those). Reading the public catalog of agenteca.org stays anonymous. A copy of the last versions you installed is kept in the cache of `ahub`, readable by you alone; `ahub logout` erases it.
+
+In `apm.yml`, such an extension is written with its number, its server, and its name as a comment. `apm` does not know private spaces, and says that it cannot read this entry.
+
 ## Safeguards
 
 - **Security scan.** A critical finding (invisible Unicode characters, `curl … | sh` in a script or a hook) blocks the installation. In Markdown documentation, `curl … | sh` is a warning. Explicit override: `--allow-unsafe`.
@@ -97,7 +119,7 @@ Every integration (MCP server, VS Code and JetBrains extensions, plugins) drives
 ```
 
 - With `--json`, `ahub` never asks a question and writes nothing to standard error.
-- `error` is `null` or `{ code, message, details }`. Codes are stable: `CONFIRMATION_REQUIRED`, `PLAN_CHANGED`, `SCAN_BLOCKED`, `FILE_MODIFIED`, `NOT_FOUND`, `RESOLUTION_FAILED`, `LOCK_MISMATCH`, `NO_TARGET`, `USAGE`… Messages follow the language; codes do not.
+- `error` is `null` or `{ code, message, details }`. Codes are stable: `CONFIRMATION_REQUIRED`, `PLAN_CHANGED`, `SCAN_BLOCKED`, `FILE_MODIFIED`, `NOT_FOUND`, `RESOLUTION_FAILED`, `LOCK_MISMATCH`, `NO_TARGET`, `USAGE`, `AUTH_REQUIRED`, `NOT_ACCEPTED`… Messages follow the language; codes do not.
 - **Versioning policy.** Adding a field or a command increments the minor version (`1.x`). Removing a field or changing its meaning increments the major version and renames the schema file. Ignore the fields you do not know.
 - **Exception.** `ahub scan --format sarif` writes a raw SARIF 2.1.0 document, not the envelope.
 
@@ -137,6 +159,8 @@ const ahub = new AhubClient({ cwd: projectDir });
 const plan = await ahub.plan('add', ['acme/code-review'], { tools: ['claude'] });
 if (plan.ok) await ahub.apply('add', ['acme/code-review'], plan.data.planHash, { tools: ['claude'] });
 ```
+
+To sign in from an app: `beginLogin()` gives the code that the user enters on GitHub and its address, `finishLogin()` waits for them. In a terminal, `ahub login --begin --json` and `ahub login --finish --json` do the same.
 
 The client has no dependency: it runs the binary and reads the envelope. Pass `env: { ...process.env, AHUB_LANG: 'fr' }` to get messages in another language.
 

@@ -764,6 +764,28 @@
           }
         }
       }
+    },
+    {
+      "if": {
+        "properties": {
+          "command": {
+            "const": "spaces"
+          },
+          "data": {
+            "type": "object"
+          }
+        },
+        "required": [
+          "command"
+        ]
+      },
+      "then": {
+        "properties": {
+          "data": {
+            "$ref": "#/$defs/spacesData"
+          }
+        }
+      }
     }
   ],
   "$defs": {
@@ -808,6 +830,7 @@
             "UNSUPPORTED",
             "REGISTRY_FAILED",
             "AUTH_REQUIRED",
+            "NOT_ACCEPTED",
             "PUBLISH_REFUSED",
             "INTERNAL"
           ]
@@ -973,7 +996,8 @@
         "source": {
           "enum": [
             "git",
-            "local"
+            "local",
+            "space"
           ]
         },
         "ref": {
@@ -1441,7 +1465,8 @@
               "source": {
                 "enum": [
                   "git",
-                  "local"
+                  "local",
+                  "space"
                 ]
               },
               "ref": {
@@ -1526,6 +1551,9 @@
               },
               "outdated": {
                 "type": "boolean"
+              },
+              "refused": {
+                "$ref": "#/$defs/spaceLimit"
               }
             },
             "required": [
@@ -1627,6 +1655,13 @@
                   "count"
                 ],
                 "additionalProperties": false
+              },
+              "space": {
+                "$ref": "#/$defs/spaceOrigin"
+              },
+              "reference": {
+                "type": "string",
+                "description": "What ahub add takes, for an extension of a private space (1.8)."
               }
             },
             "required": [
@@ -1655,6 +1690,18 @@
             ],
             "additionalProperties": true
           }
+        },
+        "limits": {
+          "type": "array",
+          "description": "The private spaces that limit the person: what they do not accept is not listed (1.8).",
+          "items": {
+            "$ref": "#/$defs/spaceLimit"
+          }
+        },
+        "hidden": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "How many packages answer the query and are not listed because of limits (1.8)."
         }
       },
       "required": [
@@ -1962,6 +2009,13 @@
             ],
             "additionalProperties": true
           }
+        },
+        "limits": {
+          "type": "array",
+          "description": "The private spaces that limit the person: what they do not accept is not listed (1.8).",
+          "items": {
+            "$ref": "#/$defs/spaceLimit"
+          }
         }
       },
       "required": [
@@ -2083,6 +2137,12 @@
           "items": {
             "type": "string"
           }
+        },
+        "space": {
+          "$ref": "#/$defs/spaceOrigin"
+        },
+        "refused": {
+          "$ref": "#/$defs/spaceLimit"
         }
       },
       "required": [
@@ -2291,6 +2351,34 @@
         },
         "signedIn": {
           "type": "boolean"
+        },
+        "code": {
+          "type": "object",
+          "description": "login --begin: what the person has to enter, and where, before login --finish (1.8).",
+          "properties": {
+            "userCode": {
+              "type": "string"
+            },
+            "verificationUri": {
+              "type": "string"
+            },
+            "expiresAt": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "userCode",
+            "verificationUri",
+            "expiresAt"
+          ],
+          "additionalProperties": false
+        },
+        "spaces": {
+          "type": "array",
+          "description": "After login: the private spaces of the account (1.8).",
+          "items": {
+            "$ref": "#/$defs/space"
+          }
         }
       },
       "required": [
@@ -2644,6 +2732,129 @@
         "scope",
         "detected",
         "skills"
+      ],
+      "additionalProperties": true
+    },
+    "spaceLimit": {
+      "type": "object",
+      "description": "A private space that limits what the person installs from the public catalog (1.8).",
+      "properties": {
+        "space": {
+          "type": "string",
+          "description": "Short name of the space."
+        },
+        "name": {
+          "type": "string"
+        },
+        "rule": {
+          "enum": [
+            "accepted",
+            "nothing"
+          ],
+          "description": "accepted: only what the space has accepted; nothing: only its own extensions."
+        }
+      },
+      "required": [
+        "space",
+        "name",
+        "rule"
+      ],
+      "additionalProperties": true
+    },
+    "spaceOrigin": {
+      "type": "object",
+      "description": "The private space it comes from (1.8).",
+      "properties": {
+        "slug": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "slug",
+        "name"
+      ],
+      "additionalProperties": true
+    },
+    "space": {
+      "type": "object",
+      "description": "A private space of the person (1.8).",
+      "properties": {
+        "slug": {
+          "type": "string",
+          "description": "Short name: ahub add <extension>@<slug>."
+        },
+        "name": {
+          "type": "string"
+        },
+        "role": {
+          "enum": [
+            "admin",
+            "member"
+          ]
+        },
+        "url": {
+          "type": "string"
+        },
+        "webUrl": {
+          "type": "string"
+        },
+        "publicCatalog": {
+          "enum": [
+            "everything",
+            "accepted",
+            "nothing"
+          ],
+          "description": "What the person can install from the public catalog."
+        }
+      },
+      "required": [
+        "slug",
+        "name",
+        "role",
+        "url",
+        "publicCatalog"
+      ],
+      "additionalProperties": true
+    },
+    "spacesData": {
+      "type": "object",
+      "description": "spaces: the private spaces of the person, on the servers they are signed in to (1.8).",
+      "properties": {
+        "accounts": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "registry": {
+                "type": "string"
+              },
+              "url": {
+                "type": "string"
+              },
+              "login": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "url",
+              "login"
+            ],
+            "additionalProperties": true
+          }
+        },
+        "spaces": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/space"
+          }
+        }
+      },
+      "required": [
+        "accounts",
+        "spaces"
       ],
       "additionalProperties": true
     }

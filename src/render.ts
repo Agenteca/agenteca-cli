@@ -11,6 +11,8 @@ import type {
   PackageChangesData,
   SearchData,
   SkillsData,
+  SpaceData,
+  SpaceLimitData,
   Warning,
 } from './types.js';
 import { SUPPORTED_TARGETS } from '@agenteca/core';
@@ -278,8 +280,14 @@ export function skills(data: SkillsData): string {
 }
 
 export function outdated(data: OutdatedData): string {
-  const rows = data.packages.filter((p) => p.outdated || p.latest !== p.current);
-  if (rows.length === 0) return t('All packages are up to date.');
+  // Those that a private space of the person refuses stay as they are.
+  const rows = data.packages.filter((p) => !p.refused && (p.outdated || p.latest !== p.current));
+  const held = data.packages
+    .filter((p) => p.refused && p.latest !== p.current)
+    .map((p) =>
+      t('{0}: not updated, your private space "{1}" does not accept it', [p.name, p.refused!.name]),
+    );
+  if (rows.length === 0) return [t('All packages are up to date.'), ...held].join('\n');
   return [
     table([
       [t('PACKAGE'), t('INSTALLED'), t('WANTED'), t('LATEST')],
@@ -287,6 +295,7 @@ export function outdated(data: OutdatedData): string {
     ]),
     '',
     t('"Wanted" respects the range of the manifest; "ahub update" installs it.'),
+    ...held,
   ].join('\n');
 }
 
@@ -302,9 +311,37 @@ export function clip(text: string, max: number): string {
   return `${(space > max / 2 ? cut.slice(0, space) : cut).replace(/[\s,;:.]+$/, '')}…`;
 }
 
+/** What the private spaces of the person leave out, on one line for each. */
+function limits(list: SpaceLimitData[] | undefined, hidden = 0): string[] {
+  return (list ?? []).map((l) =>
+    l.rule === 'nothing'
+      ? t('Your private space "{0}" lets you install only its own extensions.', [l.name])
+      : t('Your private space "{0}" lets you install only the extensions it has accepted.', [l.name]) +
+        (hidden > 0 ? ` ${t('Not shown: {0}.', [hidden])}` : ''),
+  );
+}
+
+/** The private spaces of the person. */
+export function spaces(list: SpaceData[]): string {
+  if (list.length === 0) return t('You are in no private space.');
+  const rule = {
+    everything: t('everything'),
+    accepted: t('only what the space has accepted'),
+    nothing: t('nothing'),
+  };
+  return table([
+    [t('SPACE'), t('NAME'), t('PUBLIC CATALOG'), t('SERVER')],
+    ...list.map((s) => [s.slug, s.name, rule[s.publicCatalog], s.webUrl ?? s.url]),
+  ]);
+}
+
 export function search(data: SearchData, width = 100): string {
+  const left = limits(data.limits, data.hidden);
   if (data.results.length === 0)
-    return data.query ? t('No result for "{0}".', [data.query]) : t('No package in the registries.');
+    return [
+      data.query ? t('No result for "{0}".', [data.query]) : t('No package in the registries.'),
+      ...left,
+    ].join('\n');
   const lines: string[] = [];
   for (const r of data.results) {
     // Rating, GitHub stars and installs as symbols: the same in every language.
@@ -317,21 +354,22 @@ export function search(data: SearchData, width = 100): string {
       : SUPPORTED_TARGETS.every((x) => r.tools!.includes(x))
         ? `  [${t('all {0} tools', [SUPPORTED_TARGETS.length])}]`
         : `  [${r.tools.join(', ')}]`;
-    lines.push(
-      `${r.name}@${r.registry}${r.version ? `  ${r.version}` : ''}${tools}${rating}${stars}${installs}`,
-    );
+    const reference = r.reference ?? `${r.name}@${r.registry}`;
+    const name = r.space ? `${r.name}  (${r.space.name})` : reference;
+    lines.push(`${name}${r.version ? `  ${r.version}` : ''}${tools}${rating}${stars}${installs}`);
     if (r.title) lines.push(`  ${r.title}`);
     // Two lines of the terminal at most.
     if (r.description) lines.push(`  ${clip(r.description, Math.max(60, (width - 2) * 2))}`);
-    lines.push(`  ahub add ${r.name}@${r.registry}`);
+    lines.push(`  ahub add ${reference}`);
     if (r.webUrl) lines.push(`  ${r.webUrl}`);
   }
-  return lines.join('\n');
+  return [...lines, ...(left.length > 0 ? ['', ...left] : [])].join('\n');
 }
 
 /** The packs, or the packages of the one asked for. */
 export function packs(data: PacksData, width = 100): string {
-  if (data.packs.length === 0) return t('No pack in the registries.');
+  const left = limits(data.limits);
+  if (data.packs.length === 0) return [t('No pack in the registries.'), ...left].join('\n');
   const lines: string[] = [];
   for (const p of data.packs) {
     const more = p.offeredCount ? t(', {0} more to choose from', [p.offeredCount]) : '';
@@ -355,7 +393,7 @@ export function packs(data: PacksData, width = 100): string {
     }
     if (p.webUrl) lines.push(`  ${p.webUrl}`);
   }
-  return lines.join('\n');
+  return [...lines, ...(left.length > 0 ? ['', ...left] : [])].join('\n');
 }
 
 export function info(data: InfoData): string {
@@ -363,6 +401,8 @@ export function info(data: InfoData): string {
   if (data.title) lines.push(data.title);
   if (data.description) lines.push(data.description);
   if (data.webUrl) lines.push(data.webUrl);
+  if (data.space) lines.push(t('Private space: {0}', [data.space.name]));
+  if (data.refused) lines.push(...limits([data.refused]));
   if (data.license) lines.push(t('License: {0}', [data.license]));
   if (data.resolvedTag || data.commit)
     lines.push(t('Resolved version: {0} {1}', [data.resolvedTag ?? '', short(data.commit)]).trimEnd());

@@ -4,7 +4,7 @@
  * by the client used in the extensions.
  */
 
-export const SCHEMA_VERSION = '1.7';
+export const SCHEMA_VERSION = '1.8';
 
 export type ErrorCode =
   | 'USAGE'
@@ -24,6 +24,8 @@ export type ErrorCode =
   | 'UNSUPPORTED'
   | 'REGISTRY_FAILED'
   | 'AUTH_REQUIRED'
+  /** A private space of the person does not let them install this package (contract 1.8). */
+  | 'NOT_ACCEPTED'
   | 'PUBLISH_REFUSED'
   | 'INTERNAL';
 
@@ -127,11 +129,21 @@ export interface PackageChangesData {
   compareUrl?: string;
 }
 
+/** A private space that limits what the person installs from the public catalog (contract 1.8). */
+export interface SpaceLimitData {
+  /** Short name of the space. */
+  space: string;
+  name: string;
+  /** `accepted`: only what the space has accepted; `nothing`: only its own extensions. */
+  rule: 'accepted' | 'nothing';
+}
+
 export interface PlannedPackage {
   identity: string;
   name: string;
   version?: string;
-  source: 'git' | 'local';
+  /** `space`: an extension of a private space (contract 1.8). */
+  source: 'git' | 'local' | 'space';
   ref?: string;
   commit?: string;
   resolvedTag?: string;
@@ -221,7 +233,8 @@ export interface InstalledPackageData {
   identity: string;
   name: string;
   version?: string;
-  source: 'git' | 'local';
+  /** `space`: an extension of a private space (contract 1.8). */
+  source: 'git' | 'local' | 'space';
   ref?: string;
   commit?: string;
   resolvedTag?: string;
@@ -268,6 +281,8 @@ export interface OutdatedPackageData {
   latest: string;
   kind: 'semver' | 'literal' | 'none';
   outdated: boolean;
+  /** It is not updated: a private space of the person does not accept it (contract 1.8). */
+  refused?: SpaceLimitData;
 }
 
 export interface OutdatedData {
@@ -296,6 +311,10 @@ export interface SearchResultData {
   installs?: number;
   /** Its place in the pack that was asked for, when the catalog says it (contract 1.7). */
   choice?: PackChoiceData;
+  /** An extension of a private space of the person: `registry` is then its short name (contract 1.8). */
+  space?: { slug: string; name: string };
+  /** What `ahub add` takes, when it is not `name@registry` for sure (contract 1.8). */
+  reference?: string;
 }
 
 /** What a package is for in a pack (contract 1.7). */
@@ -316,6 +335,10 @@ export interface SearchData {
   query: string;
   results: SearchResultData[];
   failures: Array<{ registry: string; message: string }>;
+  /** The private spaces that limit the person: what they do not accept is not listed (contract 1.8). */
+  limits?: SpaceLimitData[];
+  /** How many packages answer the query and are not listed because of them (contract 1.8). */
+  hidden?: number;
 }
 
 /** A ready-made set of packages that a catalog offers for a job (contract 1.5). */
@@ -340,6 +363,8 @@ export interface PackData {
 export interface PacksData {
   packs: PackData[];
   failures: Array<{ registry: string; message: string }>;
+  /** The private spaces that limit the person: only what they accept is counted (contract 1.8). */
+  limits?: SpaceLimitData[];
 }
 
 export interface InfoData {
@@ -366,6 +391,10 @@ export interface InfoData {
   scan: ScanData;
   /** Examples of requests the package answers, in the language of ahub, from its catalog (contract 1.3). */
   examples?: string[];
+  /** The private space it comes from (contract 1.8). */
+  space?: { slug: string; name: string };
+  /** `add` would refuse it: a private space of the person does not accept it (contract 1.8). */
+  refused?: SpaceLimitData;
 }
 
 export interface ScanCommandData extends ScanData {
@@ -422,6 +451,30 @@ export interface AccountData {
   /** GitHub login of the account; null after `logout`. */
   login: string | null;
   signedIn: boolean;
+  /** `login --begin`: what the person has to enter, and where, before `login --finish` (contract 1.8). */
+  code?: { userCode: string; verificationUri: string; expiresAt: string };
+  /** After `login`: the private spaces of the account (contract 1.8). */
+  spaces?: SpaceData[];
+}
+
+/** A private space of the person (contract 1.8). */
+export interface SpaceData {
+  /** Its short name: `ahub add <extension>@<slug>`. */
+  slug: string;
+  name: string;
+  role: 'admin' | 'member';
+  /** Address of its server. */
+  url: string;
+  webUrl?: string;
+  /** What the person can install from the public catalog. */
+  publicCatalog: 'everything' | 'accepted' | 'nothing';
+}
+
+/** `ahub spaces` (contract 1.8). */
+export interface SpacesData {
+  /** The servers the person is signed in to. */
+  accounts: Array<{ registry?: string; url: string; login: string }>;
+  spaces: SpaceData[];
 }
 
 /** `ahub publish`: a repository added to an Agenteca server, or its preview. */

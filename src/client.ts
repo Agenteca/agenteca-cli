@@ -13,6 +13,7 @@ import type {
   ScanCommandData,
   SearchData,
   SkillsData,
+  SpacesData,
   Tool,
   VersionData,
 } from './types.js';
@@ -65,7 +66,10 @@ export class AhubClient {
   constructor(private readonly options: AhubClientOptions = {}) {}
 
   /** Runs `ahub <args> --json` and returns the envelope. */
-  run<T>(args: string[], opts: { cwd?: string } = {}): Promise<Envelope<T>> {
+  run<T>(
+    args: string[],
+    opts: { cwd?: string; timeoutMs?: number; signal?: AbortSignal } = {},
+  ): Promise<Envelope<T>> {
     const bin = this.options.bin ?? 'ahub';
     const fullArgs = [...(this.options.binArgs ?? []), ...args, '--json'];
     return new Promise((resolve, reject) => {
@@ -75,7 +79,8 @@ export class AhubClient {
         {
           cwd: opts.cwd ?? this.options.cwd,
           env: this.options.env ?? process.env,
-          timeout: this.options.timeoutMs ?? 120_000,
+          timeout: opts.timeoutMs ?? this.options.timeoutMs ?? 120_000,
+          ...(opts.signal ? { signal: opts.signal } : {}),
           maxBuffer: 64 * 1024 * 1024,
           encoding: 'utf8',
         },
@@ -216,6 +221,35 @@ export class AhubClient {
   /** The account `ahub login` signed in with, on an Agenteca server (`AUTH_REQUIRED` if none). */
   whoami(o: { registry?: string } = {}): Promise<Envelope<AccountData>> {
     return this.run(o.registry ? ['whoami', '--registry', o.registry] : ['whoami']);
+  }
+
+  /**
+   * Asks for a code that the user enters on GitHub (`data.code`), to sign in to an Agenteca server.
+   * `finishLogin` then waits for their agreement.
+   */
+  beginLogin(o: { registry?: string } = {}): Promise<Envelope<AccountData>> {
+    return this.run(['login', '--begin', ...(o.registry ? ['--registry', o.registry] : [])]);
+  }
+
+  /** Waits for the user to enter the code, at most as long as the code works; `signal` gives it up. */
+  finishLogin(o: { registry?: string; signal?: AbortSignal } = {}): Promise<Envelope<AccountData>> {
+    return this.run(['login', '--finish', ...(o.registry ? ['--registry', o.registry] : [])], {
+      timeoutMs: 16 * 60_000,
+      ...(o.signal ? { signal: o.signal } : {}),
+    });
+  }
+
+  /** Signs out: ahub forgets the account, its private spaces, and what it kept of their extensions. */
+  logout(o: { registry?: string } = {}): Promise<Envelope<AccountData>> {
+    return this.run(o.registry ? ['logout', '--registry', o.registry] : ['logout']);
+  }
+
+  /**
+   * The private spaces of the user, and the servers they are signed in to. With `known`, only the servers
+   * where they already had one are asked: what an app does by itself, so that no other learns who it is for.
+   */
+  spaces(o: { known?: boolean } = {}): Promise<Envelope<SpacesData>> {
+    return this.run(o.known ? ['spaces', '--known'] : ['spaces']);
   }
 
   /**

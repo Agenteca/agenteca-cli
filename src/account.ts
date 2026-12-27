@@ -4,7 +4,7 @@
  * enters a code on GitHub, no password goes through ahub. The Agenteca token and the GitHub token
  * are kept in `credentials.json`, next to the settings of ahub, readable by the user only.
  */
-import { chmod, mkdir, readFile, writeFile } from 'node:fs/promises';
+import { chmod, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { configPath, DEFAULT_REGISTRY_URL, git } from '@agenteca/core';
 import { t } from './i18n.js';
@@ -33,6 +33,8 @@ export interface Credential {
   githubToken?: string;
   login: string;
   savedAt: string;
+  /** Address of the server as it is written, when it has capital letters: the key has none. */
+  url?: string;
 }
 
 interface CredentialsFile {
@@ -55,7 +57,11 @@ async function loadCredentials(env: NodeJS.ProcessEnv): Promise<CredentialsFile>
 }
 
 async function saveCredentials(env: NodeJS.ProcessEnv, data: CredentialsFile): Promise<void> {
-  const file = credentialsPath(env);
+  await writeOwn(credentialsPath(env), data);
+}
+
+/** A file that only the person can read. */
+async function writeOwn(file: string, data: unknown): Promise<void> {
   await mkdir(path.dirname(file), { recursive: true });
   await writeFile(file, JSON.stringify(data, null, 2) + '\n', { mode: 0o600 });
   // writeFile keeps the mode of a file that already exists.
@@ -68,7 +74,8 @@ export async function credentialFor(env: NodeJS.ProcessEnv, url: string): Promis
 
 export async function storeCredential(env: NodeJS.ProcessEnv, url: string, c: Credential): Promise<void> {
   const data = await loadCredentials(env);
-  data.registries[key(url)] = c;
+  const written = url.replace(/\/+$/, '');
+  data.registries[key(url)] = { ...c, ...(written === key(url) ? {} : { url: written }) };
   await saveCredentials(env, data);
 }
 
@@ -80,6 +87,11 @@ export async function forgetCredential(env: NodeJS.ProcessEnv, url: string): Pro
   return true;
 }
 
+/** Addresses of the servers the person is signed in to. */
+export async function serversSignedIn(env: NodeJS.ProcessEnv): Promise<string[]> {
+  return Object.entries((await loadCredentials(env)).registries).map(([k, c]) => c.url ?? k);
+}
+
 const within = (url: string, base: string): boolean => {
   const asked = key(url);
   return asked === base || ['/', '?'].some((c) => asked.startsWith(base + c));
@@ -88,13 +100,16 @@ const within = (url: string, base: string): boolean => {
 /**
  * The token to read a catalog as the account signed in to it: a server only shows its private
  * catalogs to their members. Never for the public catalog, which everyone reads without saying who
- * they are.
+ * they are: the same server only learns it from someone who reads their private spaces.
  */
 export async function tokenFor(env: NodeJS.ProcessEnv, url: string): Promise<string | undefined> {
-  if (within(url, DEFAULT_REGISTRY_URL)) return undefined;
+  // As it will be sent: `/spaces/../packages` is not a page of the spaces.
+  const sent = URL.canParse(url) ? new URL(url).href : url;
+  if (within(sent, DEFAULT_REGISTRY_URL) && !within(sent, `${DEFAULT_REGISTRY_URL}/api/v1/spaces`))
+    return undefined;
   const { registries } = await loadCredentials(env);
   const base = Object.keys(registries)
-    .filter((b) => within(url, b))
+    .filter((b) => within(sent, b))
     .sort((a, b) => b.length - a.length)[0];
   return base === undefined ? undefined : registries[base]!.token;
 }
@@ -163,16 +178,20 @@ export interface DeviceCode {
   verificationUri: string;
 }
 
-/**
- * Signs in with the device flow of the server's GitHub app: shows a code to enter on GitHub, waits
- * for the user's agreement, then exchanges the GitHub token for an Agenteca token.
- */
-export async function deviceLogin(
-  base: string,
-  fetchFn: typeof fetch,
-  show: (code: DeviceCode) => void,
-  sleep: (ms: number) => Promise<void> = (ms) => new Promise((r) => setTimeout(r, ms)),
-): Promise<Credential> {
+/** A sign-in that was begun: what is needed to finish it, once the person has entered the code. */
+export interface PendingLogin extends DeviceCode {
+  url: string;
+  clientId: string;
+  accessTokenUrl: string;
+  deviceCode: string;
+  /** Seconds between two questions to GitHub. */
+  interval: number;
+  /** When the code stops working, in milliseconds. */
+  expiresAt: number;
+}
+
+/** Asks for a code, for the GitHub app of the server. */
+export async function beginLogin(base: string, fetchFn: typeof fetch): Promise<PendingLogin> {
   const providers = await call<Providers>(fetchFn, `${base}/api/v1/auth/providers`);
   const gh = providers.status === 200 ? providers.body.github : null;
   if (!gh?.deviceCodeUrl || !gh.accessTokenUrl)
@@ -196,21 +215,35 @@ export async function deviceLogin(
         ? t('sign-in with a code is not turned on for the GitHub app of {0}', [base])
         : t('GitHub did not give a sign-in code ({0})', [String(s.error ?? start.status)]),
     );
-  show({
+  return {
+    url: base,
+    clientId: gh.clientId,
+    accessTokenUrl: gh.accessTokenUrl,
+    deviceCode: s.device_code,
     userCode: s.user_code,
     verificationUri: String(s.verification_uri ?? 'https://github.com/login/device'),
-  });
-  let interval = typeof s.interval === 'number' ? s.interval : 5;
-  const deadline = Date.now() + (typeof s.expires_in === 'number' ? s.expires_in : 900) * 1000;
+    interval: typeof s.interval === 'number' ? s.interval : 5,
+    expiresAt: Date.now() + (typeof s.expires_in === 'number' ? s.expires_in : 900) * 1000,
+  };
+}
+
+/** Waits for the agreement of the person on GitHub, then exchanges the GitHub token for an Agenteca one. */
+export async function finishLogin(
+  pending: PendingLogin,
+  fetchFn: typeof fetch,
+  sleep: (ms: number) => Promise<void> = (ms) => new Promise((r) => setTimeout(r, ms)),
+): Promise<Credential> {
+  const base = pending.url;
+  let { interval } = pending;
   let githubToken: string | undefined;
   while (!githubToken) {
-    if (Date.now() > deadline)
+    if (Date.now() > pending.expiresAt)
       throw new CliError('AUTH_REQUIRED', t('the code expired: run "ahub login" again'));
     await sleep(interval * 1000);
-    const poll = await call<Record<string, unknown>>(fetchFn, gh.accessTokenUrl, {
+    const poll = await call<Record<string, unknown>>(fetchFn, pending.accessTokenUrl, {
       form: {
-        client_id: gh.clientId,
-        device_code: s.device_code,
+        client_id: pending.clientId,
+        device_code: pending.deviceCode,
         grant_type: 'urn:ietf:params:oauth:grant-type:device_code',
       },
     });
@@ -242,6 +275,25 @@ export async function deviceLogin(
     savedAt: new Date().toISOString(),
   };
 }
+
+const pendingPath = (env: NodeJS.ProcessEnv): string =>
+  path.join(path.dirname(configPath(env)), 'login.json');
+
+/** Keeps a sign-in between the two commands of an app: whoever reads it could finish it. */
+export async function keepPending(env: NodeJS.ProcessEnv, pending: PendingLogin): Promise<void> {
+  await writeOwn(pendingPath(env), pending);
+}
+
+export async function pendingLogin(env: NodeJS.ProcessEnv, url: string): Promise<PendingLogin | undefined> {
+  try {
+    const p = JSON.parse(await readFile(pendingPath(env), 'utf8')) as PendingLogin;
+    return p.url === url && typeof p.deviceCode === 'string' ? p : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+export const forgetPending = (env: NodeJS.ProcessEnv): Promise<void> => rm(pendingPath(env), { force: true });
 
 /** Signs in with an API token that the user created on the server: for one without GitHub, or for a CI. */
 export async function tokenLogin(base: string, given: string, fetchFn: typeof fetch): Promise<Credential> {

@@ -5,6 +5,8 @@ import {
   canonicalDepString,
   createContext,
   type DepRef,
+  entrySpace,
+  entryIdentity,
   detectLocale,
   detectTargets,
   discardInstall,
@@ -45,6 +47,7 @@ import {
   type PreparedInstall,
   prepareInstall,
   type ProjectContext,
+  refusedBy,
   type RegistryConfig,
   registryNameFromUrl,
   saveConfig,
@@ -54,6 +57,11 @@ import {
   settleRepository,
   summarizeFindings,
   sha256Hex,
+  type PersonSpace,
+  serverAddress,
+  defaultCacheDir,
+  type SpaceLimit,
+  spaceRef,
   SUPPORTED_TARGETS,
   TARGET_LABELS,
   type Target,
@@ -65,10 +73,16 @@ import { lstat, mkdir, readdir, readFile, writeFile } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import path from 'node:path';
 import {
+  type Credential,
   CliError,
+  beginLogin,
   credentialFor,
-  deviceLogin,
+  finishLogin,
   forgetCredential,
+  forgetPending,
+  keepPending,
+  pendingLogin,
+  serversSignedIn,
   signedFetch,
   tokenFor,
   tokenLogin,
@@ -79,6 +93,18 @@ import {
   whoami,
 } from './account.js';
 import * as render from './render.js';
+import {
+  leaveSpaces,
+  looksLikeSpace,
+  packsAccepted,
+  readSpaces,
+  refusedEntry,
+  type SpaceEntry,
+  spaceEntries,
+  type Spaces,
+  spaceWarnings,
+  useSpaces,
+} from './spaces.js';
 import {
   type AccountData,
   type PublishData,
@@ -100,6 +126,9 @@ import {
   SCHEMA_VERSION,
   type SearchData,
   type SkillsData,
+  type SpaceData,
+  type SpaceLimitData,
+  type SpacesData,
   type Tool,
   type VersionData,
   type Warning,
@@ -304,6 +333,11 @@ function requestedLocale(argv: string[], env: NodeJS.ProcessEnv): Locale {
 }
 
 /** Entry point of the CLI. Returns the exit code. */
+const limitData = ({ space, name, rule }: SpaceLimit): SpaceLimitData => ({ space, name, rule });
+
+/** `https://agenteca.org/spaces/acme-7k2d/extensions/12`: the page of an extension of a private space. */
+const SPACE_PAGE = /^https?:\/\/[^?#]+?\/spaces\/([a-z0-9-]+)\/extensions\/(\d+)\/?(?:[?#].*)?$/;
+
 /** The names of a comma-separated option. */
 const listOf = (value: string): string[] =>
   value
@@ -373,6 +407,39 @@ export async function run(argv: string[], io: IO): Promise<number> {
     fetch: signedFetch(io.env),
   });
 
+  /** The private spaces of the person, as this command read them. */
+  let mine: Spaces | undefined;
+  /** Reads them, for the project to install from them and to follow their rules. */
+  const withSpaces = async (
+    ctx: ProjectContext,
+    ask: 'known' | 'all' | 'none' = 'known',
+  ): Promise<Spaces> => {
+    mine = await readSpaces(io.env, ctx.git.cacheDir, ask);
+    useSpaces(ctx, mine);
+    return mine;
+  };
+  /** The space of that name: asked again when it is not known, the person may have joined it since. */
+  const spaceNamed = async (slug: string, ctx: ProjectContext) => {
+    const find = (s: Spaces) => s.all.find((x) => x.space === slug);
+    const found = find(mine ?? (await withSpaces(ctx))) ?? find(await withSpaces(ctx, 'all'));
+    if (found) return found;
+    if ((await serversSignedIn(io.env)).length === 0)
+      throw new CliError(
+        'AUTH_REQUIRED',
+        t('"{0}" is a private space: sign in first ("ahub login"), with an account that is in this space', [
+          slug,
+        ]),
+        { space: slug },
+      );
+    const down = mine!.failures.map((f) => f.error.message).join('; ');
+    throw new AhubError(
+      'NOT_FOUND',
+      t('the account you are signed in with is not in a private space "{0}"', [slug]) +
+        (down ? ` (${down})` : ''),
+      { space: slug },
+    );
+  };
+
   const interactive = (opts: CommonOpts): boolean => io.isTTY && !opts.json && typeof io.ask === 'function';
   const yes = async (question: string): Promise<boolean> =>
     /^(y|yes|o|oui|s|si|sí|是|हाँ)$/i.test((await io.ask!(t('{0} [y/N] ', [question]))).trim());
@@ -388,9 +455,21 @@ export async function run(argv: string[], io: IO): Promise<number> {
       throw new AhubError('NOT_FOUND', t('unknown registry "{0}"', [registry]));
     const packs: Pack[] = [];
     const failures: PacksData['failures'] = [];
-    for (const reg of selected) {
+    // What the spaces of the person let them take: the catalog counts everything.
+    const accepted = packsAccepted(mine ?? (await withSpaces(ctx)));
+    for (const reg of accepted?.size === 0 ? [] : selected) {
       try {
-        packs.push(...(await loadPacks(reg, registryContext(ctx))));
+        for (const p of await loadPacks(reg, registryContext(ctx))) {
+          const { offeredCount: _offered, ...pack } = p;
+          const own = accepted?.get(p.name);
+          if (!accepted) packs.push(p);
+          else if (own && own.server === reg.url.replace(/\/+$/, ''))
+            packs.push({
+              ...pack,
+              count: own.selected,
+              ...(own.offered > 0 ? { offeredCount: own.offered } : {}),
+            });
+        }
       } catch (e) {
         failures.push({ registry: reg.name, message: e instanceof Error ? e.message : String(e) });
       }
@@ -402,6 +481,12 @@ export async function run(argv: string[], io: IO): Promise<number> {
   const findPack = async (name: string, registry: string | undefined, ctx: ProjectContext) => {
     const { registries, packs, failures } = await listPacks(registry, ctx);
     const pack = packs.find((p) => p.name === name.toLowerCase());
+    if (!pack && mine!.limits.length > 0)
+      throw new AhubError(
+        'NOT_ACCEPTED',
+        t('your private space "{0}" accepts no extension of a pack "{1}"', [mine!.limits[0]!.name, name]),
+        { limits: mine!.limits.map(limitData) },
+      );
     if (!pack) {
       const failed = failures.map((f) => `${f.registry}: ${f.message}`).join('; ');
       throw new AhubError(
@@ -411,12 +496,17 @@ export async function run(argv: string[], io: IO): Promise<number> {
       );
     }
     const reg = registries.find((r) => r.name === pack.registry)!;
-    const all = await loadPack(reg, pack.name, registryContext(ctx));
+    const listed = await loadPack(reg, pack.name, registryContext(ctx));
+    const refused = listed.filter((e) => refusedEntry(e, mine!.limits));
+    const all = listed.filter((e) => !refused.includes(e));
     const offered = all.filter((e) => e.choice?.selected === false);
+    const packages = all.filter((e) => !offered.includes(e));
     return {
       ...pack,
-      packages: all.filter((e) => !offered.includes(e)),
+      count: packages.length,
+      packages,
       ...(offered.length > 0 ? { offered } : {}),
+      refused,
     };
   };
 
@@ -433,7 +523,14 @@ export async function run(argv: string[], io: IO): Promise<number> {
       args.map(async (arg) => {
         if (!manifest || manifest.findDependency(arg)) return arg;
         try {
-          if (parseCliPackageArg(arg).type === 'dep') return arg;
+          const parsed = parseCliPackageArg(arg);
+          // An extension that a space no longer shows to the person: still theirs to take off.
+          const installed = (await loadLock(ctx))?.dependencies.find((e) => {
+            const at = entrySpace(e);
+            return parsed.type === 'catalog' && at && at.space === parsed.registry && e.name === parsed.name;
+          });
+          if (installed) return entryIdentity(installed);
+          if (parsed.type === 'dep' && !SPACE_PAGE.test(arg)) return arg;
           const identity = depIdentity(await resolvePackageArg(arg, ctx));
           return manifest.findDependency(identity) ? identity : arg;
         } catch {
@@ -472,10 +569,54 @@ export async function run(argv: string[], io: IO): Promise<number> {
     /** The catalog's description, when it is translated into the language of ahub. */
     translated?: { description: string; language: string };
   }> => {
-    const parsed = parseCliPackageArg(arg);
+    const spaces = mine ?? (await withSpaces(ctx));
+    const page = SPACE_PAGE.exec(arg);
+    const parsed = page
+      ? { type: 'space' as const, space: page[1]!, extension: Number(page[2]) }
+      : parseCliPackageArg(arg);
     if (parsed.type === 'dep') return { ref: await asInstalled(parseDepString(parsed.dep), ctx) };
+    if (parsed.type === 'space') {
+      const at = await spaceNamed(parsed.space, ctx);
+      return { ref: spaceRef(at.server, at.space, parsed.extension)! };
+    }
     const registries = await registriesInUse();
-    if (registries.length === 0) {
+    const inSpace = (e: SpaceEntry) => ({
+      ref: { ...parseDepString(e.source), label: e.name },
+      ...(e.webUrl ? { webUrl: e.webUrl } : {}),
+    });
+    const severalInSpaces = (found: SpaceEntry[]): AhubError =>
+      new AhubError(
+        'USAGE',
+        t('several extensions are named "{0}": {1}. Give one of these references.', [
+          parsed.name,
+          found.map((e) => e.reference).join(', '),
+        ]),
+      );
+    if (
+      parsed.registry &&
+      !registries.some((r) => r.name === parsed.registry) &&
+      (looksLikeSpace(parsed.registry) || spaces.all.some((s) => s.space === parsed.registry))
+    ) {
+      const at = await spaceNamed(parsed.registry, ctx);
+      const { entries, failures } = await spaceEntries(mine!, at.space);
+      if (failures.length > 0) throw new AhubError('REGISTRY_FAILED', failures[0]!.message);
+      const own = entries.filter((e) => e.name === parsed.name);
+      if (own.length > 1) throw severalInSpaces(own);
+      if (own.length === 0)
+        throw new AhubError(
+          'NOT_FOUND',
+          t('"{0}": the private space "{1}" has no such extension, or does not show it to you', [
+            parsed.name,
+            at.name,
+          ]),
+        );
+      return inSpace(own[0]!);
+    }
+    const own = parsed.registry
+      ? []
+      : (await spaceEntries(spaces)).entries.filter((e) => e.name === parsed.name);
+    if (own.length > 1) throw severalInSpaces(own);
+    if (registries.length === 0 && own.length === 0) {
       throw new AhubError(
         'NOT_FOUND',
         t(
@@ -490,7 +631,11 @@ export async function run(argv: string[], io: IO): Promise<number> {
       registryContext(ctx),
       parsed.registry ? { registry: parsed.registry } : {},
     );
-    const matches = found.entries.filter((e) => e.name === parsed.name);
+    const named = found.entries.filter((e) => e.name === parsed.name);
+    // What the person cannot install does not stand in the way of what they can.
+    const possible = named.filter((e) => !refusedEntry(e, spaces.limits));
+    const matches = possible.length > 0 || own.length > 0 ? possible : named;
+    if (own.length === 1 && matches.length === 0) return inSpace(own[0]!);
     if (matches.length === 0) {
       const failed = found.failures.map((f) => `${f.registry}: ${f.message}`).join('; ');
       throw new AhubError(
@@ -501,12 +646,12 @@ export async function run(argv: string[], io: IO): Promise<number> {
           (failed ? t(' (failed registries: {0})', [failed]) : ''),
       );
     }
-    if (matches.length > 1) {
+    if (matches.length + own.length > 1) {
       throw new AhubError(
         'USAGE',
         t('"{0}" exists in several registries: {1}. Specify name@registry.', [
           parsed.name,
-          matches.map((m) => `${m.name}@${m.registry}`).join(', '),
+          [...own.map((e) => e.reference), ...matches.map((m) => `${m.name}@${m.registry}`)].join(', '),
         ]),
       );
     }
@@ -635,6 +780,8 @@ export async function run(argv: string[], io: IO): Promise<number> {
   ): Promise<void> =>
     exec<ChangeData>(command, opts, async () => {
       const ctx = contextFor(opts);
+      // Taking something off asks nobody.
+      const spaces = await withSpaces(ctx, command === 'remove' ? 'none' : 'known');
       const { notices = [], ...req } = await build(ctx);
       if (req.give?.length === 0)
         return {
@@ -648,6 +795,7 @@ export async function run(argv: string[], io: IO): Promise<number> {
       const prepared = await prepareInstall(ctx, req);
       const data = toChangeData(prepared, opts.dryRun === true);
       const warnings: Warning[] = [
+        ...spaceWarnings(spaces),
         ...notices,
         ...prepared.diagnostics,
         ...prepared.plan.conflicts
@@ -870,6 +1018,7 @@ export async function run(argv: string[], io: IO): Promise<number> {
   ).action((pkgs: string[], opts: ChangeOpts & { only?: string; connections?: boolean }) =>
     change('add', withTool(opts), async (ctx) => {
       const add: DepRef[] = [];
+      const notices: Warning[] = [];
       const only = opts.only ? new Set(listOf(opts.only)) : undefined;
       if (only && !pkgs.some((p) => PACK_ARG.test(p)))
         throw new AhubError('USAGE', t('--only goes with a pack: ahub add pack:<name> --only <packages>'));
@@ -881,9 +1030,21 @@ export async function run(argv: string[], io: IO): Promise<number> {
           add.push(opts.connections === false ? { ...ref, connections: false } : ref);
           continue;
         }
-        const { packages, offered = [] } = await findPack(pack[1]!, pack[2], ctx);
-        const chosen = only ? [...packages, ...offered].filter((e) => only.has(e.name)) : packages;
+        const { packages, offered = [], refused } = await findPack(pack[1]!, pack[2], ctx);
+        // Named one by one, those that are refused stop the command, like any package named alone.
+        const chosen = only
+          ? [...packages, ...offered, ...refused].filter((e) => only.has(e.name))
+          : packages;
         chosen.forEach((e) => only?.delete(e.name));
+        const left = only ? [] : refused.filter((e) => e.choice?.selected !== false);
+        if (left.length > 0)
+          notices.push({
+            code: 'PACK_NOT_ACCEPTED',
+            message: t('left out of the pack, your private space "{0}" does not accept them: {1}', [
+              refusedEntry(left[0]!, mine!.limits)!.name,
+              left.map((e) => e.name).join(', '),
+            ]),
+          });
         if (chosen.length === 0 && !only)
           throw new AhubError(
             'USAGE',
@@ -903,7 +1064,7 @@ export async function run(argv: string[], io: IO): Promise<number> {
         }
       }
       if (only?.size) throw new AhubError('NOT_FOUND', t('not in the pack: {0}', [[...only].join(', ')]));
-      return { add, initName: ctx.scope === 'user' ? 'global' : path.basename(ctx.root) };
+      return { add, notices, initName: ctx.scope === 'user' ? 'global' : path.basename(ctx.root) };
     }),
   );
 
@@ -998,8 +1159,16 @@ export async function run(argv: string[], io: IO): Promise<number> {
 
   scoped(program.command('outdated').description(t('list available updates'))).action((opts: CommonOpts) =>
     exec<OutdatedData>('outdated', opts, async () => {
-      const data: OutdatedData = { packages: await listOutdated(contextFor(opts)) };
-      return { data, human: render.outdated(data) };
+      const ctx = contextFor(opts);
+      const warnings = spaceWarnings(await withSpaces(ctx));
+      const found = await listOutdated(ctx, warnings);
+      const data: OutdatedData = {
+        packages: found.map(({ refused, ...p }) => ({
+          ...p,
+          ...(refused ? { refused: limitData(refused) } : {}),
+        })),
+      };
+      return { data, warnings, human: render.outdated(data) };
     }),
   );
 
@@ -1017,16 +1186,49 @@ export async function run(argv: string[], io: IO): Promise<number> {
         const registries = await registriesInUse();
         const query = terms.join(' ');
         const tool = parseTools(opts.tool)?.[0];
-        const found = await searchRegistries(registries, query, registryContext(ctx), {
-          ...(opts.registry ? { registry: opts.registry } : {}),
-          ...(tool ? { tool } : {}),
-        });
-        const data: SearchData = { query, results: found.entries, failures: found.failures };
-        const warnings: Warning[] = found.failures.map((f) => ({
-          code: 'REGISTRY_FAILED',
-          message: `${f.registry} : ${f.message}`,
-        }));
-        if (registries.length === 0)
+        const spaces = await withSpaces(ctx);
+        // One of the spaces of the person, rather than a registry.
+        const oneSpace =
+          opts.registry &&
+          !registries.some((r) => r.name === opts.registry) &&
+          (looksLikeSpace(opts.registry) || spaces.all.some((s) => s.space === opts.registry))
+            ? (await spaceNamed(opts.registry, ctx)).space
+            : undefined;
+        // Nothing of the public catalogs can be installed: they are not even asked.
+        const closed = mine!.limits.some((l) => l.rule === 'nothing');
+        const [found, own] = await Promise.all([
+          oneSpace || closed
+            ? { entries: [], failures: [] }
+            : searchRegistries(registries, query, registryContext(ctx), {
+                ...(opts.registry ? { registry: opts.registry } : {}),
+                ...(tool ? { tool } : {}),
+              }),
+          opts.registry && !oneSpace
+            ? { entries: [], failures: [] }
+            : spaceEntries(mine!, oneSpace, { query, ...(tool ? { tool } : {}) }),
+        ]);
+        const shown = found.entries.filter((e) => !refusedEntry(e, mine!.limits));
+        const hidden = found.entries.length - shown.length;
+        const exact = (e: { name: string }): boolean => e.name.toLowerCase() === query.trim().toLowerCase();
+        const failures = [...own.failures, ...found.failures];
+        const data: SearchData = {
+          query,
+          // The extensions of the person's own spaces first, after what has exactly that name.
+          results: [
+            ...own.entries.filter(exact),
+            ...shown.filter(exact),
+            ...own.entries.filter((e) => !exact(e)),
+            ...shown.filter((e) => !exact(e)),
+          ],
+          failures,
+          ...(mine!.limits.length > 0 ? { limits: mine!.limits.map(limitData) } : {}),
+          ...(hidden > 0 ? { hidden } : {}),
+        };
+        const warnings: Warning[] = [
+          ...spaceWarnings(mine!),
+          ...failures.map((f) => ({ code: 'REGISTRY_FAILED', message: `${f.registry} : ${f.message}` })),
+        ];
+        if (registries.length === 0 && mine!.all.length === 0)
           warnings.push({
             code: 'NO_REGISTRY',
             message: t('every registry is turned off: "ahub registry add <url>"'),
@@ -1045,14 +1247,23 @@ export async function run(argv: string[], io: IO): Promise<number> {
     .action((name: string | undefined, opts: CommonOpts & { registry?: string }) =>
       exec<PacksData>('packs', opts, async () => {
         const ctx = contextFor(opts);
+        const spaces = await withSpaces(ctx);
+        const one = async (asked: string) => {
+          const { refused: _refused, ...pack } = await findPack(asked, opts.registry, ctx);
+          return { packs: [pack], failures: [] };
+        };
         const { packs, failures } = name
-          ? { packs: [await findPack(name.replace(/^pack:/, ''), opts.registry, ctx)], failures: [] }
+          ? await one(name.replace(/^pack:/, ''))
           : await listPacks(opts.registry, ctx);
-        const data: PacksData = { packs, failures };
-        const warnings: Warning[] = failures.map((f) => ({
-          code: 'REGISTRY_FAILED',
-          message: `${f.registry} : ${f.message}`,
-        }));
+        const data: PacksData = {
+          packs,
+          failures,
+          ...(spaces.limits.length > 0 ? { limits: spaces.limits.map(limitData) } : {}),
+        };
+        const warnings: Warning[] = [
+          ...spaceWarnings(spaces),
+          ...failures.map((f) => ({ code: 'REGISTRY_FAILED', message: `${f.registry} : ${f.message}` })),
+        ];
         return { data, warnings, human: render.packs(data, process.stdout.columns || 100) };
       }),
     );
@@ -1067,8 +1278,11 @@ export async function run(argv: string[], io: IO): Promise<number> {
     .action((pkg: string, opts: CommonOpts & { files?: boolean }) =>
       exec<InfoData>('info', opts, async () => {
         const ctx = contextFor(opts);
+        const spaces = await withSpaces(ctx);
         const { ref, webUrl, apiUrl, version, title, translated } = await resolveCatalogArg(pkg, ctx);
         const dep = canonicalDepString(ref);
+        const at = ref.kind === 'space' ? mine!.all.find((s) => s.space === ref.space) : undefined;
+        const refused = refusedBy(ref, mine!.limits);
         const includeText = opts.files === true;
         const [served, examples] = await Promise.all([
           apiUrl && version ? readServed(apiUrl, version, dep, includeText) : undefined,
@@ -1106,9 +1320,13 @@ export async function run(argv: string[], io: IO): Promise<number> {
         if (i.commit) data.commit = i.commit;
         if (i.resolvedTag) data.resolvedTag = i.resolvedTag;
         if (i.treeSha256) data.treeSha256 = i.treeSha256;
-        if (webUrl) data.webUrl = webUrl;
+        const page =
+          webUrl ?? (ref.kind === 'space' ? (await spaces.client.extension(ref)).webUrl : undefined);
+        if (page) data.webUrl = page;
         if (examples.length > 0) data.examples = examples;
-        return { data, warnings: i.diagnostics, human: render.info(data) };
+        if (at) data.space = { slug: at.space, name: at.name };
+        if (refused) data.refused = limitData(refused);
+        return { data, warnings: [...spaceWarnings(mine!), ...i.diagnostics], human: render.info(data) };
       }),
     );
 
@@ -1134,6 +1352,7 @@ export async function run(argv: string[], io: IO): Promise<number> {
               ? await collectFiles(local)
               : [{ path: path.basename(local), bytes: await readFile(local) }];
           } else {
+            await withSpaces(ctx);
             const ref = await resolvePackageArg(target, ctx);
             const i = await inspectPackage(ctx, canonicalDepString(ref), { includeText: true });
             inputs = i.files
@@ -1336,6 +1555,16 @@ export async function run(argv: string[], io: IO): Promise<number> {
   const account = (login: string): string => (login.includes('@') ? login : `@${login}`);
   const registryOption = (cmd: Command): Command =>
     cmd.option('--registry <name>', t('Agenteca server to use (default: the official catalog)'));
+  const sameServer = (a: string, b: string): boolean =>
+    (serverAddress(a) ?? a).toLowerCase() === (serverAddress(b) ?? b).toLowerCase();
+  const spaceData = (s: PersonSpace): SpaceData => ({
+    slug: s.space,
+    name: s.name,
+    role: s.role,
+    url: s.server,
+    ...(s.webUrl ? { webUrl: s.webUrl } : {}),
+    publicCatalog: s.rule,
+  });
   const list = (value: string | undefined): string[] =>
     (value ?? '')
       .split(',')
@@ -1346,38 +1575,114 @@ export async function run(argv: string[], io: IO): Promise<number> {
     common(
       program
         .command('login')
-        .description(t('sign in to an Agenteca server, to publish packages or to read its private catalogs'))
-        .option('--with-token', t('read an API token of the server on the standard input, without GitHub')),
+        .description(
+          t('sign in to an Agenteca server, to publish packages or to use its private catalogs and spaces'),
+        )
+        .option('--with-token', t('read an API token of the server on the standard input, without GitHub'))
+        .option('--begin', t('for an app: ask for the code to enter on GitHub, and stop there'))
+        .option('--finish', t('for an app: wait for the agreement on GitHub that --begin asked for')),
     ),
-  ).action((opts: CommonOpts & { registry?: string; withToken?: boolean }) =>
-    exec<AccountData>('login', opts, async () => {
-      if (opts.withToken) {
+  ).action(
+    (opts: CommonOpts & { registry?: string; withToken?: boolean; begin?: boolean; finish?: boolean }) =>
+      exec<AccountData>('login', opts, async () => {
+        if ([opts.withToken, opts.begin, opts.finish].filter(Boolean).length > 1)
+          throw new CliError('USAGE', t('--with-token, --begin and --finish do not go together'));
         const reg = await serverRegistry(opts.registry);
-        const given = await io.secret?.(t('API token of {0}: ', [reg.url]));
-        const cred = await tokenLogin(reg.url, given ?? '', fetchWithDeadline(15_000));
-        await storeCredential(io.env, reg.url, cred);
-        return {
-          data: { registry: reg.name, url: reg.url, login: cred.login, signedIn: true },
-          human: t('Signed in to {0} as {1}.', [reg.url, account(cred.login)]),
+        /** Keeps the sign-in, then reads the private spaces of the account: their rules apply from now on. */
+        const signedIn = async (cred: Credential): Promise<Outcome<AccountData>> => {
+          await storeCredential(io.env, reg.url, cred);
+          const spaces = await readSpaces(io.env, defaultCacheDir(io.env), 'all', reg.url);
+          const here = spaces.all.filter((s) => sameServer(s.server, reg.url)).map(spaceData);
+          return {
+            data: { registry: reg.name, url: reg.url, login: cred.login, signedIn: true, spaces: here },
+            warnings: spaceWarnings(spaces),
+            human: [
+              t('Signed in to {0} as {1}.', [reg.url, account(cred.login)]),
+              ...(here.length > 0 ? [render.spaces(here)] : []),
+            ].join('\n'),
+          };
         };
-      }
-      // The code to enter on GitHub has to be read before the command ends: not for --json.
-      if (opts.json)
-        throw new CliError(
-          'USAGE',
-          t('"ahub login" shows a code to enter on GitHub: run it in a terminal, without --json'),
-        );
-      const reg = await serverRegistry(opts.registry);
-      // The device flow can take minutes: no deadline here.
-      const cred = await deviceLogin(reg.url, fetch, ({ userCode, verificationUri }) =>
+        if (opts.begin) {
+          const pending = await beginLogin(reg.url, fetchWithDeadline(30_000));
+          await keepPending(io.env, pending);
+          const { userCode, verificationUri } = pending;
+          return {
+            data: {
+              registry: reg.name,
+              url: reg.url,
+              login: null,
+              signedIn: false,
+              code: { userCode, verificationUri, expiresAt: new Date(pending.expiresAt).toISOString() },
+            },
+            human: t('To sign in, open {0} and enter the code {1}', [verificationUri, userCode]),
+          };
+        }
+        if (opts.finish) {
+          const pending = await pendingLogin(io.env, reg.url);
+          if (!pending)
+            throw new CliError(
+              'USAGE',
+              t('no sign-in to finish on {0}: "ahub login --begin" first', [reg.url]),
+            );
+          try {
+            return await signedIn(await finishLogin(pending, fetch));
+          } finally {
+            await forgetPending(io.env);
+          }
+        }
+        if (opts.withToken) {
+          const given = await io.secret?.(t('API token of {0}: ', [reg.url]));
+          const cred = await tokenLogin(reg.url, given ?? '', fetchWithDeadline(15_000));
+          return signedIn(cred);
+        }
+        // The code to enter on GitHub has to be read before the command ends: not for --json.
+        if (opts.json)
+          throw new CliError(
+            'USAGE',
+            t('"ahub login" shows a code to enter on GitHub: run it in a terminal, without --json'),
+          );
+        const pending = await beginLogin(reg.url, fetch);
         io.err(
-          `${t('To sign in, open {0} and enter the code {1}', [verificationUri, userCode])}\n${t('Waiting for your agreement on GitHub…')}\n`,
+          `${t('To sign in, open {0} and enter the code {1}', [pending.verificationUri, pending.userCode])}\n${t('Waiting for your agreement on GitHub…')}\n`,
+        );
+        // It can take minutes: no deadline here.
+        return signedIn(await finishLogin(pending, fetch));
+      }),
+  );
+
+  registryOption(
+    common(
+      program
+        .command('spaces')
+        .description(t('list your private spaces, and what they let you install from the public catalog'))
+        .option('--known', t('ask only the servers where you already have one')),
+    ),
+  ).action((opts: CommonOpts & { registry?: string; known?: boolean }) =>
+    exec<SpacesData>('spaces', opts, async () => {
+      const only = opts.registry ? (await serverRegistry(opts.registry)).url : undefined;
+      const spaces = await readSpaces(io.env, defaultCacheDir(io.env), opts.known ? 'known' : 'all', only);
+      const registries = await registriesInUse();
+      const asked = (await serversSignedIn(io.env)).filter((s) => !only || sameServer(s, only));
+      const data: SpacesData = {
+        accounts: await Promise.all(
+          asked.map(async (server) => {
+            const reg = registries.find((r) => r.kind === 'server' && sameServer(r.url, server));
+            return {
+              ...(reg ? { registry: reg.name } : {}),
+              url: server,
+              login: (await credentialFor(io.env, server))?.login ?? '',
+            };
+          }),
         ),
-      );
-      await storeCredential(io.env, reg.url, cred);
+        spaces: spaces.all.filter((s) => !only || sameServer(s.server, only)).map(spaceData),
+      };
       return {
-        data: { registry: reg.name, url: reg.url, login: cred.login, signedIn: true },
-        human: t('Signed in to {0} as {1}.', [reg.url, account(cred.login)]),
+        data,
+        warnings: spaceWarnings(spaces),
+        human:
+          data.accounts.length === 0
+            ? t('Not signed in: "ahub login" to see your private spaces.')
+            : render.spaces(data.spaces),
       };
     }),
   );
@@ -1404,6 +1709,7 @@ export async function run(argv: string[], io: IO): Promise<number> {
       // An API token that the user created may be in use elsewhere: only the copy of ahub goes.
       if (cred?.githubToken) await revoke(reg.url, cred, fetchWithDeadline(15_000));
       await forgetCredential(io.env, reg.url);
+      await leaveSpaces(io.env, defaultCacheDir(io.env), reg.url);
       return {
         data: { registry: reg.name, url: reg.url, login: null, signedIn: false },
         human: cred

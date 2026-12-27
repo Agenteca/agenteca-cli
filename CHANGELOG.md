@@ -5,6 +5,17 @@ This project follows [Semantic Versioning](https://semver.org/) and the
 
 ## [Unreleased]
 
+### Added
+
+- Private spaces: `ahub search`, `info`, `add`, `update` and `outdated` know the extensions that a company shows to the account signed in (`ahub add <name>@<space>`), whatever git host it keeps them on. `ahub spaces` lists the spaces of the account (`--known`: asks only the servers where it already had one).
+- A space can limit what its people install from the public catalog. `ahub` then shows and installs only what the space has accepted (`NOT_ACCEPTED`), and says how many packages are not shown.
+- `ahub login --begin` and `ahub login --finish`: signing in from an app, in two steps.
+- Contract 1.8: the `spaces` command, the error `NOT_ACCEPTED`, `source: "space"`, `space` and `reference` on search results, `limits` and `hidden` on a search, `refused` on `info` and `outdated`, `code` and `spaces` on `login`. The warnings `SIGN_IN_EXPIRED` (sign in again) and `SPACE_NOT_READ` (the server cannot be reached, the last known rule applies). The client gains `spaces`, `beginLogin`, `finishLogin` and `logout`.
+
+### Changed
+
+- Signed in to agenteca.org, `ahub` tells it who is asking only to read a private space. The public catalog is still read without an account.
+
 ## [0.10.2] - 2026-12-27
 
 ### Fixed

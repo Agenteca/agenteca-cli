@@ -203,6 +203,7 @@ Limits observed:
 - A link from a skill to a file outside its folder: `apm` rewrites it to its own copy in `apm_modules/`, `ahub` to the one it installs in `.agents/shared/`. In a project for several tools that include Cursor, `apm install` may then stop on the MCP servers `ahub` wrote for Cursor: it leaves them as they are.
 - Hooks are not handled the same way: `apm` records them in `.claude/apm-hooks.json`, `ahub` in the lockfile. A hook added by one is not removed by the other.
 - `apm` keeps a second register in the lockfile, `deployments:`; `ahub` takes it out when it changes something, and `apm` makes it again.
+- Two packages with a skill of the same name: `ahub` installs the second one under another name (`setup` becomes `kit-setup`). `apm` cannot: its `install` leaves the second package out, and the next `ahub install` puts it back.
 - `apm` 0.35 does not keep the `x-ahub` extension: after its `install`, `ahub` no longer knows which configuration entries it had merged. `apm` 1.0 keeps it.
 
 In practice: both tools read the same project, but pick one to install and remove.

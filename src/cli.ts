@@ -231,6 +231,7 @@ function nothingToChange(ctx: ProjectContext, targets: Target[], dryRun: boolean
     appliesTo: targets,
     packages: [],
     removedPackages: [],
+    removedNames: [],
     files: [],
     removals: [],
     configFiles: [],
@@ -265,6 +266,7 @@ function toChangeData(p: PreparedInstall, dryRun: boolean): ChangeData {
       };
     }),
     removedPackages: p.removedPackages,
+    removedNames: p.removedNames,
     files: p.plan.files.map((f) => ({
       path: f.path,
       action: f.action,
@@ -532,12 +534,22 @@ export async function run(argv: string[], terminal: IO): Promise<number> {
         if (!manifest || manifest.findDependency(arg)) return arg;
         try {
           const parsed = parseCliPackageArg(arg);
+          const locked = (await loadLock(ctx))?.dependencies ?? [];
           // An extension that a space no longer shows to the person: still theirs to take off.
-          const installed = (await loadLock(ctx))?.dependencies.find((e) => {
+          const installed = locked.find((e) => {
             const at = entrySpace(e);
             return parsed.type === 'catalog' && at && at.space === parsed.registry && e.name === parsed.name;
           });
           if (installed) return entryIdentity(installed);
+          // The name alone of one package of the project: no catalog has to be asked.
+          const named = locked.filter(
+            (e) =>
+              parsed.type === 'catalog' &&
+              !parsed.registry &&
+              e.name === parsed.name &&
+              manifest.findDependency(entryIdentity(e)),
+          );
+          if (named.length === 1) return entryIdentity(named[0]!);
           if (parsed.type === 'dep' && !SPACE_PAGE.test(arg)) return arg;
           const identity = depIdentity(await resolvePackageArg(arg, ctx));
           return manifest.findDependency(identity) ? identity : arg;

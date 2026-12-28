@@ -184,7 +184,9 @@ export function plan(data: ChangeData): string {
         `  ${mark[p.change]} ${p.name} ${version}${from}${p.direct ? '' : t(' (dependency)')}  ${p.identity}`,
       );
     }
-    for (const id of data.removedPackages) lines.push(`  - ${id}`);
+    data.removedPackages.forEach((id, i) =>
+      lines.push(`  - ${data.removedNames?.[i] ? `${data.removedNames[i]}  ${id}` : id}`),
+    );
     const without = data.packages.filter((p) => p.leftOut?.length);
     if (without.length > 0) {
       lines.push('', t('Online services left out (add the package by itself to connect them)'));

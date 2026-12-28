@@ -213,6 +213,8 @@ export interface ChangeData {
   appliesTo?: Tool[];
   packages: PlannedPackage[];
   removedPackages: string[];
+  /** Their names, in the same order (contract 1.8). */
+  removedNames?: string[];
   files: PlannedFileData[];
   removals: PlannedRemovalData[];
   configFiles: ConfigFileData[];

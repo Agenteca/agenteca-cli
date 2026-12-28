@@ -368,6 +368,8 @@ describe('installing from a private space', () => {
     world.people.bob = {};
     world.down = true;
     seen.length = 0;
+    // By its name: its identity is only a number.
+    expect((await sb.text(['remove', 'invoices', '--dry-run'])).out).toMatch(/^ {2}- invoices {2}space:/m);
     expect((await sb.json(['remove', `invoices@${ACME}`, '--yes'])).code).toBe(0);
     expect([await installed(sb), seen]).toEqual([[], []]);
   });

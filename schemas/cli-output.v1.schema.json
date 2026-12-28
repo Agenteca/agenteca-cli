@@ -1149,6 +1149,12 @@
             "type": "string"
           }
         },
+        "removedNames": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
         "files": {
           "type": "array",
           "items": {

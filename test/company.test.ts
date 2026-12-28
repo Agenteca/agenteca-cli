@@ -91,10 +91,6 @@ describe('the server of a company', () => {
     expect((await sb.text(['login', 'acme-industries'])).code).toBe(0);
     expect(await registries(sb)).toHaveLength(1);
 
-    await sb.text(['registry', 'add', 'https://other.example', '--name', 'other', '--kind', 'server']);
-    expect((await sb.text(['logout', '--registry', 'other'])).out).toContain(
-      'ahub logout --registry acme-industries',
-    );
     const gone = await sb.text(['logout', '--registry', 'acme-industries']);
     expect(gone.out).not.toContain('GitHub');
     expect(gone.out).not.toContain('token');
@@ -131,6 +127,10 @@ describe('the server of a company', () => {
     );
     expect((await sb.text(['login', url])).code).toBe(0);
     expect((await registries(sb)).map((r) => r.name)).toEqual(['acme-industries', 'acme-industries-2']);
+    // Signing out of the wrong one says where the person is signed in.
+    const { out } = await sb.text(['logout', '--registry', 'acme-industries']);
+    expect(out).toContain('Not signed in to https://other.example');
+    expect(out).toContain('ahub logout --registry acme-industries-2');
   });
 
   it('refuses a server that asks for the agreement of the person somewhere else', async () => {
@@ -201,7 +201,7 @@ describe('the certificates of the computer', () => {
     );
     expect(await (await fetchFn(url)).text()).toBe('ok');
     known = false;
-    await expect(fetchFn(url)).rejects.toThrow('fetch failed');
+    await expect(fetchFn(url)).rejects.toThrow('self-signed certificate');
     expect(trusted).toBe(1);
   });
 
@@ -210,7 +210,11 @@ describe('the certificates of the computer', () => {
       const fetchFn = trustingFetch((async () => Promise.reject(refused(code))) as typeof fetch, () => {
         throw new Error('not asked');
       });
-      await expect(fetchFn(url)).rejects.toThrow('fetch failed');
+      // The failure says why, and keeps its code.
+      await expect(fetchFn(url)).rejects.toMatchObject({
+        message: 'self-signed certificate in certificate chain',
+        cause: { code },
+      });
     }
     expect(whyFailed(refused('SELF_SIGNED_CERT_IN_CHAIN'))).toContain('self-signed');
   });

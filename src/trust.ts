@@ -43,17 +43,23 @@ export function trustComputer(): boolean {
   return true;
 }
 
-/** `fetch`, with the authorities of the computer as soon as one is missing. */
+/** The same failure, that says why: its message is what every command shows. */
+const told = (e: unknown): unknown =>
+  e instanceof Error && causeOf(e) ? new TypeError(whyFailed(e), { cause: e.cause }) : e;
+
+/** `fetch`, with the authorities of the computer as soon as one is missing, and failures that say why. */
 export function trustingFetch(base: typeof fetch, trust: () => boolean = trustComputer): typeof fetch {
   let tried = false;
   return (async (input: string | URL | Request, init?: RequestInit) => {
     try {
       return await base(input, init);
     } catch (e) {
-      if (tried || !unknownAuthority(e)) throw e;
+      if (tried || !unknownAuthority(e)) throw told(e);
       tried = true;
-      if (!trust()) throw e;
-      return base(input, init);
+      if (!trust()) throw told(e);
+      return base(input, init).catch((again: unknown) => {
+        throw told(again);
+      });
     }
   }) as typeof fetch;
 }

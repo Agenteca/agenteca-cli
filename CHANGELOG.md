@@ -5,6 +5,8 @@ This project follows [Semantic Versioning](https://semver.org/) and the
 
 ## [Unreleased]
 
+## [0.12.0] - 2026-12-28
+
 ### Added
 
 - `ahub login <address>` signs in to the server of a company in one command, and adds it to the registries. It also takes the name of a registry. The address of one of its pages will do.

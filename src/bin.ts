@@ -4,6 +4,9 @@ import { Writable } from 'node:stream';
 import { text } from 'node:stream/consumers';
 import { type IO, run } from './cli.js';
 import { t } from './i18n.js';
+import { trustingFetch } from './trust.js';
+
+globalThis.fetch = trustingFetch(globalThis.fetch);
 
 const isTTY = process.stdin.isTTY === true && process.stdout.isTTY === true;
 const io: IO = {

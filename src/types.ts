@@ -4,7 +4,7 @@
  * by the client used in the extensions.
  */
 
-export const SCHEMA_VERSION = '1.8';
+export const SCHEMA_VERSION = '1.9';
 
 export type ErrorCode =
   | 'USAGE'
@@ -474,8 +474,8 @@ export interface SpaceData {
 
 /** `ahub spaces` (contract 1.8). */
 export interface SpacesData {
-  /** The servers the person is signed in to. */
-  accounts: Array<{ registry?: string; url: string; login: string }>;
+  /** The servers the person is signed in to. `expired`: they have to sign in again there (contract 1.9). */
+  accounts: Array<{ registry?: string; url: string; login: string; expired?: true }>;
   spaces: SpaceData[];
 }
 

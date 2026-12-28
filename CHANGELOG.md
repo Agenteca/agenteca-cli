@@ -5,6 +5,21 @@ This project follows [Semantic Versioning](https://semver.org/) and the
 
 ## [Unreleased]
 
+### Added
+
+- `ahub login <address>` signs in to the server of a company in one command, and adds it to the registries. It also takes the name of a registry. The address of one of its pages will do.
+- The authorities that the computer trusts are used when Node.js does not know the one of a server, as in a company that signs its certificates itself (Node.js 22.19 or later). `NODE_EXTRA_CA_CERTS` is no longer needed there.
+- Contract 1.9: `expired` on the accounts of `spaces`. In the client, `beginLogin` and `finishLogin` take the address of a server.
+
+### Changed
+
+- When a request fails, the message gives the reason instead of "fetch failed".
+
+### Fixed
+
+- Signing in to the server of a company no longer speaks of GitHub: the messages name the site where the code is entered. Signing out of it neither.
+- An expired sign-in is said with the command that signs in to that very server.
+
 ## [0.11.0] - 2026-12-28
 
 ### Added

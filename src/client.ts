@@ -218,22 +218,32 @@ export class AhubClient {
     return this.run([kind, ...packages, '--yes', '--expect-plan', planHash, ...this.changeArgs(o)]);
   }
 
+  /** What a person typed is an address, even when it looks like an option. */
+  private static where({ registry, server }: { registry?: string; server?: string }): string[] {
+    if (server !== undefined) return [server.startsWith('-') ? `https://${server}` : server];
+    return registry ? ['--registry', registry] : [];
+  }
+
   /** The account `ahub login` signed in with, on an Agenteca server (`AUTH_REQUIRED` if none). */
   whoami(o: { registry?: string } = {}): Promise<Envelope<AccountData>> {
     return this.run(o.registry ? ['whoami', '--registry', o.registry] : ['whoami']);
   }
 
   /**
-   * Asks for a code that the user enters on GitHub (`data.code`), to sign in to an Agenteca server.
-   * `finishLogin` then waits for their agreement.
+   * Asks for a code that the user enters on GitHub, or on the site of their company (`data.code`), to
+   * sign in to an Agenteca server. `finishLogin` then waits for their agreement. `server`: the address
+   * of a server that is not among the registries yet, as the user wrote it; it is added once they are
+   * signed in, and `data.url` is what `finishLogin` takes.
    */
-  beginLogin(o: { registry?: string } = {}): Promise<Envelope<AccountData>> {
-    return this.run(['login', '--begin', ...(o.registry ? ['--registry', o.registry] : [])]);
+  beginLogin(o: { registry?: string; server?: string } = {}): Promise<Envelope<AccountData>> {
+    return this.run(['login', '--begin', ...AhubClient.where(o)]);
   }
 
   /** Waits for the user to enter the code, at most as long as the code works; `signal` gives it up. */
-  finishLogin(o: { registry?: string; signal?: AbortSignal } = {}): Promise<Envelope<AccountData>> {
-    return this.run(['login', '--finish', ...(o.registry ? ['--registry', o.registry] : [])], {
+  finishLogin(
+    o: { registry?: string; server?: string; signal?: AbortSignal } = {},
+  ): Promise<Envelope<AccountData>> {
+    return this.run(['login', '--finish', ...AhubClient.where(o)], {
       timeoutMs: 16 * 60_000,
       ...(o.signal ? { signal: o.signal } : {}),
     });

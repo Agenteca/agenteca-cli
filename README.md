@@ -67,6 +67,12 @@ A company can show the extensions of its own git repositories to its people in a
 ahub login
 ```
 
+If your company runs Agenteca on its own server, give the address of its site: a code appears, which you enter on that site. The server is then added to your registries.
+
+```bash
+ahub login agenteca.your-company.com
+```
+
 `ahub spaces` lists your spaces, `ahub search` shows their extensions before those of the public catalog, and they install by name, like any other:
 
 ```bash
@@ -160,7 +166,7 @@ const plan = await ahub.plan('add', ['acme/code-review'], { tools: ['claude'] })
 if (plan.ok) await ahub.apply('add', ['acme/code-review'], plan.data.planHash, { tools: ['claude'] });
 ```
 
-To sign in from an app: `beginLogin()` gives the code that the user enters on GitHub and its address, `finishLogin()` waits for them. In a terminal, `ahub login --begin --json` and `ahub login --finish --json` do the same.
+To sign in from an app: `beginLogin()` gives the code that the user enters on GitHub and its address, `finishLogin()` waits for them. For the server of a company, both take its address: `beginLogin({ server: 'agenteca.your-company.com' })`, and the code is entered on its site. In a terminal, `ahub login [server] --begin --json` and `ahub login [server] --finish --json` do the same.
 
 The client has no dependency: it runs the binary and reads the envelope. Pass `env: { ...process.env, AHUB_LANG: 'fr' }` to get messages in another language.
 
@@ -185,14 +191,18 @@ ahub registry add ./my-catalog
 An Agenteca server shows its private catalogs only to their members. Sign in to it, with GitHub or with an API token of that server, and `ahub search`, `info` and `add` read them with your account:
 
 ```bash
-ahub login --registry catalog-example-org
+ahub login catalog-example-org
 ```
 
 ```bash
-ahub login --registry catalog-example-org --with-token < token.txt
+ahub login catalog-example-org --with-token < token.txt
 ```
 
 Your sign-in is only sent to the server it was made for, and never to read the official public catalog.
+
+`ahub login <address>` adds by itself only a server that signs people in on its own site. One that sends to GitHub has to be added first, with `ahub registry add`: otherwise a dishonest address could ask GitHub for your agreement in the name of another application.
+
+A server whose certificate comes from the authority of your company works as soon as your computer knows this authority, as your browser does (Node.js 22.19 or later). Otherwise, set `NODE_EXTRA_CA_CERTS` to its file.
 
 A repository or a folder serves as a registry if it contains an `apm.yml` with a `marketplace:` block, or a `marketplace.json` in the Claude Code, Copilot CLI, Codex or Cursor format.
 

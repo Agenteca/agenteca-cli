@@ -1,13 +1,15 @@
 /**
  * Sign-in to an Agenteca server and publication of a repository (`ahub login`, `logout`, `whoami`,
- * `publish`). The command line signs in with the device flow of the server's GitHub app: the user
- * enters a code on GitHub, no password goes through ahub. The Agenteca token and the GitHub token
- * are kept in `credentials.json`, next to the settings of ahub, readable by the user only.
+ * `publish`). The command line signs in with a code that the user enters on GitHub, for the GitHub
+ * app of the server, or on the site of a company that has its own server: no password goes through
+ * ahub. The Agenteca token and the GitHub token are kept in `credentials.json`, next to the settings
+ * of ahub, readable by the user only.
  */
 import { chmod, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import path from 'node:path';
-import { configPath, DEFAULT_REGISTRY_URL, git } from '@agenteca/core';
+import { configPath, DEFAULT_REGISTRY_URL, git, registryNameFromUrl, serverAddress } from '@agenteca/core';
 import { t } from './i18n.js';
+import { unknownAuthority, whyFailed } from './trust.js';
 import type { ErrorCode, FindingData, PublishData } from './types.js';
 
 /** An error of the command line itself, with a code of the JSON contract. */
@@ -31,6 +33,8 @@ export interface Credential {
    * repository. Absent when the user gave an API token of the server instead (`--with-token`).
    */
   githubToken?: string;
+  /** Signed in with a code of the server itself, without GitHub: it is revoked when signing out. */
+  own?: true;
   login: string;
   savedAt: string;
   /** Address of the server as it is written, when it has capital letters: the key has none. */
@@ -86,6 +90,10 @@ export async function forgetCredential(env: NodeJS.ProcessEnv, url: string): Pro
   await saveCredentials(env, data);
   return true;
 }
+
+/** What to type to sign in to a server. */
+export const loginCommand = (url: string): string =>
+  key(url) === key(DEFAULT_REGISTRY_URL) ? 'ahub login' : `ahub login ${url.replace(/\/+$/, '')}`;
 
 /** Addresses of the servers the person is signed in to. */
 export async function serversSignedIn(env: NodeJS.ProcessEnv): Promise<string[]> {
@@ -157,7 +165,12 @@ async function call<T>(
   } catch (e) {
     throw new CliError(
       'REGISTRY_FAILED',
-      t('{0} unreachable: {1}', [new URL(url).host, e instanceof Error ? e.message : String(e)]),
+      unknownAuthority(e)
+        ? t(
+            'The certificate of {0} comes from an authority that this computer does not know: ask your company to add it, or set NODE_EXTRA_CA_CERTS to its file.',
+            [new URL(url).host],
+          )
+        : t('{0} unreachable: {1}', [new URL(url).host, whyFailed(e)]),
     );
   }
   const parsed = (await res.json().catch(() => ({}))) as Answer<T>['body'];
@@ -170,7 +183,9 @@ const serverMessage = (a: Answer<unknown>): string =>
 // --- Sign-in with a code -------------------------------------------------------------
 
 interface Providers {
+  /** On the server of a company, the addresses of its own sign-in with a code. */
   github: { clientId: string; deviceCodeUrl?: string; accessTokenUrl?: string } | null;
+  company?: { name?: string } | null;
 }
 
 export interface DeviceCode {
@@ -178,9 +193,83 @@ export interface DeviceCode {
   verificationUri: string;
 }
 
+/** A server that a person signs in to; `added` once they have, when it is not in their list yet. */
+export interface SignInServer {
+  name: string;
+  url: string;
+  add?: true;
+}
+
+/** Where the person agrees, in words: GitHub, or the address of a site. */
+export const placeOf = (verificationUri: string): string => {
+  const host = URL.canParse(verificationUri) ? new URL(verificationUri).host : verificationUri;
+  return host === 'github.com' ? 'GitHub' : host;
+};
+
+const LOCAL = /^(localhost|.+\.localhost|127\.\d+\.\d+\.\d+|\[::1\])$/;
+
+/** The address of a server as a person writes it: `agenteca.acme.com`, or one of its pages. */
+export function typedServer(given: string): string {
+  const written = given.trim();
+  const full = /^[a-z][a-z0-9+.-]*:\/\//i.test(written) ? written : `https://${written}`;
+  const url = URL.canParse(full) ? new URL(full) : undefined;
+  if (url) url.search = url.hash = '';
+  const server = url && /^[^\s]+$/.test(written) ? serverAddress(url.href) : undefined;
+  if (!url || !server)
+    throw new CliError('USAGE', t('"{0}" is not the address of an Agenteca server', [written]));
+  // What the person signs in with would go through the network in the clear.
+  if (url.protocol === 'http:' && !LOCAL.test(url.hostname))
+    throw new CliError('USAGE', t('the address of the server has to begin with https://: {0}', [written]));
+  return server;
+}
+
+/**
+ * The server that a person named by its address only, once it has answered. It has to sign people in
+ * itself, as the server of a company does: one that sends to GitHub could be anybody, asking for the
+ * agreement in the name of an application that the person already trusts there.
+ */
+export async function meetServer(given: string, fetchFn: typeof fetch): Promise<SignInServer> {
+  const typed = typedServer(given);
+  const { origin } = new URL(typed);
+  // The address of a page, copied from the browser, also leads to the server.
+  for (const url of new Set([typed, origin])) {
+    const { status, body } = await call<Partial<Providers>>(fetchFn, `${url}/api/v1/auth/providers`);
+    if (status !== 200 || typeof body.github !== 'object') continue;
+    const { deviceCodeUrl, accessTokenUrl } = body.github ?? {};
+    const own = [deviceCodeUrl, accessTokenUrl].every(
+      (u) => u !== undefined && URL.canParse(u) && new URL(u).origin === origin,
+    );
+    if (!own)
+      throw new CliError(
+        'UNSUPPORTED',
+        t(
+          '{0} is not the server of a company, with its own sign-in. If you trust it, add it first: ahub registry add {1}',
+          [new URL(url).host, url],
+        ),
+      );
+    const company = body.company?.name;
+    const name = typeof company === 'string' ? shortName(company) : '';
+    return { name: name || registryNameFromUrl(url), url, add: true };
+  }
+  throw new CliError('NOT_FOUND', t('no Agenteca server at {0}: check the address', [typed]));
+}
+
+const shortName = (name: string): string =>
+  name
+    .normalize('NFD')
+    .replace(/\p{M}/gu, '')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .slice(0, 40)
+    .replace(/^-+|-+$/g, '');
+
 /** A sign-in that was begun: what is needed to finish it, once the person has entered the code. */
 export interface PendingLogin extends DeviceCode {
   url: string;
+  /** Name under which the server is added, once the person is signed in. */
+  name?: string;
+  /** The server signs people in itself: it gives no GitHub token. */
+  own?: true;
   clientId: string;
   accessTokenUrl: string;
   deviceCode: string;
@@ -190,15 +279,12 @@ export interface PendingLogin extends DeviceCode {
   expiresAt: number;
 }
 
-/** Asks for a code, for the GitHub app of the server. */
+/** Asks for a code: for the GitHub app of the server, or for the server itself when it has none. */
 export async function beginLogin(base: string, fetchFn: typeof fetch): Promise<PendingLogin> {
   const providers = await call<Providers>(fetchFn, `${base}/api/v1/auth/providers`);
   const gh = providers.status === 200 ? providers.body.github : null;
   if (!gh?.deviceCodeUrl || !gh.accessTokenUrl)
-    throw new CliError(
-      'UNSUPPORTED',
-      t('{0} does not offer sign-in with GitHub from the command line', [base]),
-    );
+    throw new CliError('UNSUPPORTED', t('{0} does not offer sign-in with a code', [base]));
   const start = await call<{
     device_code?: string;
     user_code?: string;
@@ -213,10 +299,14 @@ export async function beginLogin(base: string, fetchFn: typeof fetch): Promise<P
       'UNSUPPORTED',
       s.error === 'device_flow_disabled'
         ? t('sign-in with a code is not turned on for the GitHub app of {0}', [base])
-        : t('GitHub did not give a sign-in code ({0})', [String(s.error ?? start.status)]),
+        : t('{0} did not give a sign-in code ({1})', [
+            placeOf(gh.deviceCodeUrl),
+            String(s.error ?? start.status),
+          ]),
     );
   return {
     url: base,
+    ...(providers.body.company ? { own: true as const } : {}),
     clientId: gh.clientId,
     accessTokenUrl: gh.accessTokenUrl,
     deviceCode: s.device_code,
@@ -227,13 +317,14 @@ export async function beginLogin(base: string, fetchFn: typeof fetch): Promise<P
   };
 }
 
-/** Waits for the agreement of the person on GitHub, then exchanges the GitHub token for an Agenteca one. */
+/** Waits for the agreement of the person, then exchanges what it gave for an Agenteca token. */
 export async function finishLogin(
   pending: PendingLogin,
   fetchFn: typeof fetch,
   sleep: (ms: number) => Promise<void> = (ms) => new Promise((r) => setTimeout(r, ms)),
 ): Promise<Credential> {
   const base = pending.url;
+  const place = placeOf(pending.verificationUri);
   let { interval } = pending;
   let githubToken: string | undefined;
   while (!githubToken) {
@@ -254,11 +345,11 @@ export async function finishLogin(
     else if (p.error === 'expired_token')
       throw new CliError('AUTH_REQUIRED', t('the code expired: run "ahub login" again'));
     else if (p.error === 'access_denied')
-      throw new CliError('AUTH_REQUIRED', t('sign-in cancelled on GitHub'));
+      throw new CliError('AUTH_REQUIRED', t('sign-in cancelled on {0}', [place]));
     else
       throw new CliError(
         'AUTH_REQUIRED',
-        t('GitHub refused the sign-in ({0})', [String(p.error ?? poll.status)]),
+        t('{0} refused the sign-in ({1})', [place, String(p.error ?? poll.status)]),
       );
   }
   const session = await call<{ token?: string; user?: { login?: string | null } }>(
@@ -270,7 +361,7 @@ export async function finishLogin(
     throw new CliError('AUTH_REQUIRED', t('{0} refused the sign-in: {1}', [base, serverMessage(session)]));
   return {
     token: session.body.token,
-    githubToken,
+    ...(pending.own ? { own: true as const } : { githubToken }),
     login: session.body.user?.login ?? '',
     savedAt: new Date().toISOString(),
   };
@@ -312,7 +403,10 @@ export async function whoami(base: string, cred: Credential, fetchFn: typeof fet
     token: cred.token,
   });
   if (me.status === 401)
-    throw new CliError('AUTH_REQUIRED', t('the sign-in to {0} is no longer valid: run "ahub login"', [base]));
+    throw new CliError(
+      'AUTH_REQUIRED',
+      t('the sign-in to {0} is no longer valid: run "{1}"', [base, loginCommand(base)]),
+    );
   if (me.status !== 200) throw new CliError('REGISTRY_FAILED', serverMessage(me));
   return me.body.login ?? me.body.email ?? cred.login;
 }

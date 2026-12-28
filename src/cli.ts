@@ -81,8 +81,13 @@ import {
   forgetCredential,
   forgetPending,
   keepPending,
+  loginCommand,
+  meetServer,
   pendingLogin,
+  placeOf,
   serversSignedIn,
+  type SignInServer,
+  typedServer,
   signedFetch,
   tokenFor,
   tokenLogin,
@@ -1458,7 +1463,7 @@ export async function run(argv: string[], terminal: IO): Promise<number> {
             t('Registry "{0}" added ({1} package(s)).', [reg.name, catalog.entries.length]) +
             // A server does not say that it has private catalogs: it shows an empty one.
             (reg.kind === 'server' && !(await tokenFor(io.env, reg.url))
-              ? `\n${t('To also see its private catalogs, sign in: ahub login --registry {0}', [reg.name])}`
+              ? `\n${t('To also see its private catalogs, sign in: ahub login {0}', [reg.name])}`
               : ''),
         };
       }),
@@ -1552,7 +1557,7 @@ export async function run(argv: string[], terminal: IO): Promise<number> {
   // --- Account and publication ------------------------------------------------------
 
   /** An Agenteca server among the registries in use: the one named, or the official catalog. */
-  const serverRegistry = async (name: string | undefined): Promise<{ name: string; url: string }> => {
+  const serverRegistry = async (name: string | undefined): Promise<SignInServer> => {
     const servers = (await registriesInUse()).filter((r) => r.kind === 'server');
     const found = name
       ? servers.find((r) => r.name === name)
@@ -1566,9 +1571,35 @@ export async function run(argv: string[], terminal: IO): Promise<number> {
       );
     return { name: found.name, url: found.url.replace(/\/+$/, '') };
   };
+  /** The server of `ahub login <server>`: one of the registries by its name or address, or a new one. */
+  const serverNamed = async (given: string): Promise<SignInServer> => {
+    const servers = (await registriesInUse()).filter((r) => r.kind === 'server');
+    const known = (url: string) => servers.find((r) => sameServer(r.url, url));
+    const named = servers.find((r) => r.name === given.trim());
+    if (named) return serverRegistry(named.name);
+    const typed = typedServer(given);
+    const there = known(typed) ?? known(new URL(typed).origin);
+    return there ? serverRegistry(there.name) : meetServer(given, fetchWithDeadline(30_000));
+  };
+  /** Adds a server that was named by its address, under a name that is free. */
+  const addServer = async ({ name, url }: SignInServer): Promise<string> => {
+    const config = await loadConfig(io.env);
+    const taken = effectiveRegistries(config, io.env);
+    const there = taken.find((r) => r.kind === 'server' && sameServer(r.url, url));
+    if (there) return there.name;
+    let free = name;
+    for (let n = 2; taken.some((r) => r.name === free); n++) free = `${name}-${n}`;
+    config.registries.push({ name: free, url, kind: 'server' });
+    await saveConfig(config, io.env);
+    return free;
+  };
   const signedInTo = async (reg: { url: string }) => {
     const cred = await credentialFor(io.env, reg.url);
-    if (!cred) throw new CliError('AUTH_REQUIRED', t('not signed in to {0}: run "ahub login"', [reg.url]));
+    if (!cred)
+      throw new CliError(
+        'AUTH_REQUIRED',
+        t('not signed in to {0}: run "{1}"', [reg.url, loginCommand(reg.url)]),
+      );
     return cred;
   };
   /** `@login` of GitHub, or the email address of an account that has none. */
@@ -1598,18 +1629,33 @@ export async function run(argv: string[], terminal: IO): Promise<number> {
         .description(
           t('sign in to an Agenteca server, to publish packages or to use its private catalogs and spaces'),
         )
+        .argument('[server]', t('address of the server of your company, or name of a registry'))
         .option('--with-token', t('read an API token of the server on the standard input, without GitHub'))
-        .option('--begin', t('for an app: ask for the code to enter on GitHub, and stop there'))
-        .option('--finish', t('for an app: wait for the agreement on GitHub that --begin asked for')),
+        .option('--begin', t('for an app: ask for the code to enter, and stop there'))
+        .option('--finish', t('for an app: wait for the agreement that --begin asked for')),
     ),
   ).action(
-    (opts: CommonOpts & { registry?: string; withToken?: boolean; begin?: boolean; finish?: boolean }) =>
+    (
+      server: string | undefined,
+      opts: CommonOpts & { registry?: string; withToken?: boolean; begin?: boolean; finish?: boolean },
+    ) =>
       exec<AccountData>('login', opts, async () => {
         if ([opts.withToken, opts.begin, opts.finish].filter(Boolean).length > 1)
           throw new CliError('USAGE', t('--with-token, --begin and --finish do not go together'));
-        const reg = await serverRegistry(opts.registry);
+        if (server !== undefined && opts.registry !== undefined)
+          throw new CliError('USAGE', t('give the server or --registry, not both'));
+        // The server was asked by --begin already, which kept what it answered.
+        const begun =
+          opts.finish && server !== undefined ? await pendingLogin(io.env, typedServer(server)) : undefined;
+        const reg: SignInServer =
+          begun?.name !== undefined
+            ? { name: begun.name, url: begun.url, add: true }
+            : server === undefined
+              ? await serverRegistry(opts.registry)
+              : await serverNamed(server);
         /** Keeps the sign-in, then reads the private spaces of the account: their rules apply from now on. */
         const signedIn = async (cred: Credential): Promise<Outcome<AccountData>> => {
+          if (reg.add) reg.name = await addServer(reg);
           await storeCredential(io.env, reg.url, cred);
           const spaces = await readSpaces(io.env, defaultCacheDir(io.env), 'all', reg.url);
           const here = spaces.all.filter((s) => sameServer(s.server, reg.url)).map(spaceData);
@@ -1624,7 +1670,7 @@ export async function run(argv: string[], terminal: IO): Promise<number> {
         };
         if (opts.begin) {
           const pending = await beginLogin(reg.url, fetchWithDeadline(30_000));
-          await keepPending(io.env, pending);
+          await keepPending(io.env, { ...pending, ...(reg.add ? { name: reg.name } : {}) });
           const { userCode, verificationUri } = pending;
           return {
             data: {
@@ -1655,15 +1701,15 @@ export async function run(argv: string[], terminal: IO): Promise<number> {
           const cred = await tokenLogin(reg.url, given ?? '', fetchWithDeadline(15_000));
           return signedIn(cred);
         }
-        // The code to enter on GitHub has to be read before the command ends: not for --json.
+        // The code to enter has to be read before the command ends: not for --json.
         if (opts.json)
           throw new CliError(
             'USAGE',
-            t('"ahub login" shows a code to enter on GitHub: run it in a terminal, without --json'),
+            t('"ahub login" shows a code to enter: run it in a terminal, without --json'),
           );
         const pending = await beginLogin(reg.url, fetch);
         io.err(
-          `${t('To sign in, open {0} and enter the code {1}', [pending.verificationUri, pending.userCode])}\n${t('Waiting for your agreement on GitHub…')}\n`,
+          `${t('To sign in, open {0} and enter the code {1}', [pending.verificationUri, pending.userCode])}\n${t('Waiting for your agreement on {0}…', [placeOf(pending.verificationUri)])}\n`,
         );
         // It can take minutes: no deadline here.
         return signedIn(await finishLogin(pending, fetch));
@@ -1683,6 +1729,8 @@ export async function run(argv: string[], terminal: IO): Promise<number> {
       const spaces = await readSpaces(io.env, defaultCacheDir(io.env), opts.known ? 'known' : 'all', only);
       const registries = await registriesInUse();
       const asked = (await serversSignedIn(io.env)).filter((s) => !only || sameServer(s, only));
+      const expired = (server: string) =>
+        spaces.failures.some((f) => f.error.code === 'AUTH_REQUIRED' && sameServer(f.server, server));
       const data: SpacesData = {
         accounts: await Promise.all(
           asked.map(async (server) => {
@@ -1691,6 +1739,7 @@ export async function run(argv: string[], terminal: IO): Promise<number> {
               ...(reg ? { registry: reg.name } : {}),
               url: server,
               login: (await credentialFor(io.env, server))?.login ?? '',
+              ...(expired(server) ? { expired: true as const } : {}),
             };
           }),
         ),
@@ -1727,21 +1776,23 @@ export async function run(argv: string[], terminal: IO): Promise<number> {
       const reg = await serverRegistry(opts.registry);
       const cred = await credentialFor(io.env, reg.url);
       // An API token that the user created may be in use elsewhere: only the copy of ahub goes.
-      if (cred?.githubToken) await revoke(reg.url, cred, fetchWithDeadline(15_000));
+      if (cred?.githubToken || cred?.own) await revoke(reg.url, cred, fetchWithDeadline(15_000));
       await forgetCredential(io.env, reg.url);
       await leaveSpaces(io.env, defaultCacheDir(io.env), reg.url);
       return {
         data: { registry: reg.name, url: reg.url, login: null, signedIn: false },
         human: cred
-          ? !cred.githubToken
-            ? t(
-                'Signed out of {0}. Your API token still works: delete it on that server if you no longer use it.',
-                [reg.url],
-              )
-            : t('Signed out of {0}. To also withdraw the access of Agenteca to your GitHub account: {1}', [
-                reg.url,
-                'https://github.com/settings/applications',
-              ])
+          ? cred.own
+            ? t('Signed out of {0}.', [reg.url])
+            : !cred.githubToken
+              ? t(
+                  'Signed out of {0}. Your API token still works: delete it on that server if you no longer use it.',
+                  [reg.url],
+                )
+              : t('Signed out of {0}. To also withdraw the access of Agenteca to your GitHub account: {1}', [
+                  reg.url,
+                  'https://github.com/settings/applications',
+                ])
           : t('Not signed in to {0}.', [reg.url]),
       };
     }),

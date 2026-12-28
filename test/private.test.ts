@@ -96,7 +96,7 @@ describe('private catalogs', () => {
   it('shows nothing before signing in, and says how to', async () => {
     const { added, login } = await member();
     expect(added.out).toContain('(0 package(s))');
-    expect(added.out).toContain('ahub login --registry acme');
+    expect(added.out).toContain('ahub login acme');
     expect(login.out).toContain('camille@example.com');
     expect(login.out).not.toContain('agk_camille');
   });

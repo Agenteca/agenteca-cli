@@ -2842,6 +2842,10 @@
               },
               "login": {
                 "type": "string"
+              },
+              "expired": {
+                "const": true,
+                "description": "The person has to sign in again on this server (1.9)."
               }
             },
             "required": [

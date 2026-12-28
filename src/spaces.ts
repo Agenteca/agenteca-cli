@@ -30,7 +30,8 @@ import {
   canonicalDepString,
   type SpaceLimit,
 } from '@agenteca/core';
-import { serversSignedIn, signedFetch } from './account.js';
+import { loginCommand, serversSignedIn, signedFetch } from './account.js';
+import { t } from './i18n.js';
 import type { Warning } from './types.js';
 
 type Stored = Omit<PersonSpace, 'server'>;
@@ -153,10 +154,14 @@ export const useSpaces = (ctx: ProjectContext, spaces: Spaces): ProjectContext =
 
 /** A sign-in that ran out: the person sees nothing of their spaces any more, and has to know it. */
 export const spaceWarnings = (spaces: Spaces): Warning[] =>
-  spaces.failures.map(({ error }) => ({
-    code: error.code === 'AUTH_REQUIRED' ? 'SIGN_IN_EXPIRED' : 'SPACE_NOT_READ',
-    message: error.message,
-  }));
+  spaces.failures.map(({ server, error }) =>
+    error.code === 'AUTH_REQUIRED'
+      ? {
+          code: 'SIGN_IN_EXPIRED',
+          message: t('the sign-in to {0} is no longer valid: run "{1}"', [server, loginCommand(server)]),
+        }
+      : { code: 'SPACE_NOT_READ', message: error.message },
+  );
 
 /** Whether a name can be the short name of a space: words, then eight characters drawn at random. */
 export const looksLikeSpace = (name: string): boolean => SPACE_RE.test(name) && /-[0-9a-f]{8}$/.test(name);

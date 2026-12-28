@@ -13,12 +13,13 @@ This project follows [Semantic Versioning](https://semver.org/) and the
 
 ### Changed
 
-- When a request fails, the message gives the reason instead of "fetch failed".
+- When a request fails, the message gives the reason instead of "fetch failed". An address that leads nowhere is said in plain words.
+- `ahub logout` says where you are still signed in, when it is not where you asked.
 
 ### Fixed
 
 - Signing in to the server of a company no longer speaks of GitHub: the messages name the site where the code is entered. Signing out of it neither.
-- An expired sign-in is said with the command that signs in to that very server.
+- An expired sign-in is said with the command that signs in to that very server, and only once in the lists.
 
 ## [0.11.0] - 2026-12-28
 

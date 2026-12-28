@@ -21,6 +21,10 @@ const causeOf = (e: unknown): { code?: unknown; message?: unknown } | undefined 
 export const unknownAuthority = (e: unknown): boolean =>
   UNKNOWN_AUTHORITY.has(String(causeOf(e)?.code ?? ''));
 
+/** No computer has this name: a mistake in the address, no connection, or a name known inside a company only. */
+export const unknownName = (e: unknown): boolean =>
+  ['ENOTFOUND', 'EAI_AGAIN'].includes(String(causeOf(e)?.code ?? ''));
+
 /** Why a request failed: `fetch` only says "fetch failed", and keeps the reason apart. */
 export function whyFailed(e: unknown): string {
   const cause = causeOf(e);

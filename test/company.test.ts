@@ -5,7 +5,7 @@ import path from 'node:path';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { credentialsPath, typedServer } from '../src/account.js';
 import { trustingFetch, whyFailed } from '../src/trust.js';
-import type { AccountData, SpacesData } from '../src/types.js';
+import type { AccountData, SearchData, SpacesData } from '../src/types.js';
 import { cleanupTmp, sandbox } from './helpers.js';
 
 /** The server that a company installed for itself: people sign in on its own site, not on GitHub. */
@@ -91,10 +91,21 @@ describe('the server of a company', () => {
     expect((await sb.text(['login', 'acme-industries'])).code).toBe(0);
     expect(await registries(sb)).toHaveLength(1);
 
+    await sb.text(['registry', 'add', 'https://other.example', '--name', 'other', '--kind', 'server']);
+    expect((await sb.text(['logout', '--registry', 'other'])).out).toContain(
+      'ahub logout --registry acme-industries',
+    );
     const gone = await sb.text(['logout', '--registry', 'acme-industries']);
     expect(gone.out).not.toContain('GitHub');
     expect(gone.out).not.toContain('token');
     expect(seen).toContain('POST /api/v1/auth/logout');
+  });
+
+  it('says that an address leads nowhere, in words that anyone understands', async () => {
+    const { code, err } = await (await alone()).text(['login', 'agenteca.acme.invalid']);
+    expect(code).not.toBe(0);
+    expect(err).toContain('agenteca.acme.invalid cannot be found: check the address');
+    expect(err).not.toContain('getaddrinfo');
   });
 
   it('is signed in to by an app in two steps, and added only at the end', async () => {
@@ -144,6 +155,15 @@ describe('the server of a company', () => {
     expect(envelope.warnings).toMatchObject([
       { code: 'SIGN_IN_EXPIRED', message: expect.stringContaining(`ahub login ${url}`) },
     ]);
+    // Once, and not as a catalog that is down too.
+    for (const command of ['search', 'packs']) {
+      const listed = await sb.json<SearchData>([command]);
+      expect(
+        listed.envelope.warnings.map((w) => w.code),
+        command,
+      ).toEqual(['SIGN_IN_EXPIRED']);
+      expect(listed.envelope.data!.failures, command).toEqual([]);
+    }
   });
 
   it('reads an address as people write it', () => {

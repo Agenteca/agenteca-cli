@@ -462,6 +462,15 @@ export async function run(argv: string[], terminal: IO): Promise<number> {
   /** Registries in use: the configured ones and the official catalog. */
   const registriesInUse = async () => effectiveRegistries(await loadConfig(io.env), io.env);
 
+  /** Without the registries where the sign-in has ended: the warnings of the spaces already say it. */
+  const besidesEnded = (failures: SearchData['failures'], registries: RegistryConfig[]) =>
+    failures.filter((f) => {
+      const url = registries.find((r) => r.name === f.registry)?.url;
+      return !mine!.failures.some(
+        (s) => s.error.code === 'AUTH_REQUIRED' && url !== undefined && sameServer(s.server, url),
+      );
+    });
+
   /** The packs of every registry, or of a single one; a registry that fails is reported, not fatal. */
   const listPacks = async (registry: string | undefined, ctx: ProjectContext) => {
     const registries = await registriesInUse();
@@ -489,7 +498,7 @@ export async function run(argv: string[], terminal: IO): Promise<number> {
         failures.push({ registry: reg.name, message: e instanceof Error ? e.message : String(e) });
       }
     }
-    return { registries, packs, failures };
+    return { registries, packs, failures: besidesEnded(failures, registries) };
   };
 
   /** One pack with its packages: `marketing`, from the first registry that has it. */
@@ -1235,7 +1244,7 @@ export async function run(argv: string[], terminal: IO): Promise<number> {
         const shown = found.entries.filter((e) => !refusedEntry(e, mine!.limits));
         const hidden = found.entries.length - shown.length;
         const exact = (e: { name: string }): boolean => e.name.toLowerCase() === query.trim().toLowerCase();
-        const failures = [...own.failures, ...found.failures];
+        const failures = [...own.failures, ...besidesEnded(found.failures, registries)];
         const data: SearchData = {
           query,
           // The extensions of the person's own spaces first, after what has exactly that name.
@@ -1779,6 +1788,8 @@ export async function run(argv: string[], terminal: IO): Promise<number> {
       if (cred?.githubToken || cred?.own) await revoke(reg.url, cred, fetchWithDeadline(15_000));
       await forgetCredential(io.env, reg.url);
       await leaveSpaces(io.env, defaultCacheDir(io.env), reg.url);
+      const elsewhere = cred ? [] : await serversSignedIn(io.env);
+      const known = await registriesInUse();
       return {
         data: { registry: reg.name, url: reg.url, login: null, signedIn: false },
         human: cred
@@ -1793,7 +1804,16 @@ export async function run(argv: string[], terminal: IO): Promise<number> {
                   reg.url,
                   'https://github.com/settings/applications',
                 ])
-          : t('Not signed in to {0}.', [reg.url]),
+          : [
+              t('Not signed in to {0}.', [reg.url]),
+              ...elsewhere.map((url) => {
+                const name = known.find((r) => r.kind === 'server' && sameServer(r.url, url))?.name;
+                return t('Signed in to {0}: "{1}" signs out of it.', [
+                  url,
+                  `ahub logout${name ? ` --registry ${name}` : ''}`,
+                ]);
+              }),
+            ].join('\n'),
       };
     }),
   );

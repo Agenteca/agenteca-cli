@@ -9,7 +9,7 @@ import { chmod, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { configPath, DEFAULT_REGISTRY_URL, git, registryNameFromUrl, serverAddress } from '@agenteca/core';
 import { t } from './i18n.js';
-import { unknownAuthority, whyFailed } from './trust.js';
+import { unknownAuthority, unknownName, whyFailed } from './trust.js';
 import type { ErrorCode, FindingData, PublishData } from './types.js';
 
 /** An error of the command line itself, with a code of the JSON contract. */
@@ -170,7 +170,12 @@ async function call<T>(
             'The certificate of {0} comes from an authority that this computer does not know: ask your company to add it, or set NODE_EXTRA_CA_CERTS to its file.',
             [new URL(url).host],
           )
-        : t('{0} unreachable: {1}', [new URL(url).host, whyFailed(e)]),
+        : unknownName(e)
+          ? t(
+              '{0} cannot be found: check the address, your Internet connection, or that you are on the network of your company.',
+              [new URL(url).host],
+            )
+          : t('{0} unreachable: {1}', [new URL(url).host, whyFailed(e)]),
     );
   }
   const parsed = (await res.json().catch(() => ({}))) as Answer<T>['body'];

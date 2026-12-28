@@ -4,7 +4,7 @@
  * by the client used in the extensions.
  */
 
-export const SCHEMA_VERSION = '1.9';
+export const SCHEMA_VERSION = '1.10';
 
 export type ErrorCode =
   | 'USAGE'
@@ -454,7 +454,13 @@ export interface AccountData {
   login: string | null;
   signedIn: boolean;
   /** `login --begin`: what the person has to enter, and where, before `login --finish` (contract 1.8). */
-  code?: { userCode: string; verificationUri: string; expiresAt: string };
+  code?: {
+    userCode: string;
+    verificationUri: string;
+    expiresAt: string;
+    /** The server also signs in with a work account, Google or Microsoft: `login --begin --work` (contract 1.10). */
+    workToo?: true;
+  };
   /** After `login`: the private spaces of the account (contract 1.8). */
   spaces?: SpaceData[];
 }

@@ -187,10 +187,19 @@ const serverMessage = (a: Answer<unknown>): string =>
 
 // --- Sign-in with a code -------------------------------------------------------------
 
+/** Where a sign-in with a code is asked for, and then waited for. */
+interface CodePlaces {
+  clientId: string;
+  deviceCodeUrl?: string;
+  accessTokenUrl?: string;
+}
+
 interface Providers {
   /** On the server of a company, the addresses of its own sign-in with a code. */
-  github: { clientId: string; deviceCodeUrl?: string; accessTokenUrl?: string } | null;
+  github: CodePlaces | null;
   company?: { name?: string } | null;
+  /** People also sign in on its site with their work account (Google, Microsoft), then enter the code there. */
+  work?: CodePlaces | null;
 }
 
 export interface DeviceCode {
@@ -233,14 +242,14 @@ export function typedServer(given: string): string {
  * itself, as the server of a company does: one that sends to GitHub could be anybody, asking for the
  * agreement in the name of an application that the person already trusts there.
  */
-export async function meetServer(given: string, fetchFn: typeof fetch): Promise<SignInServer> {
+export async function meetServer(given: string, fetchFn: typeof fetch, work = false): Promise<SignInServer> {
   const typed = typedServer(given);
   const { origin } = new URL(typed);
   // The address of a page, copied from the browser, also leads to the server.
   for (const url of new Set([typed, origin])) {
     const { status, body } = await call<Partial<Providers>>(fetchFn, `${url}/api/v1/auth/providers`);
     if (status !== 200 || typeof body.github !== 'object') continue;
-    const { deviceCodeUrl, accessTokenUrl } = body.github ?? {};
+    const { deviceCodeUrl, accessTokenUrl } = (work ? body.work : body.github) ?? {};
     const own = [deviceCodeUrl, accessTokenUrl].every(
       (u) => u !== undefined && URL.canParse(u) && new URL(u).origin === origin,
     );
@@ -275,6 +284,8 @@ export interface PendingLogin extends DeviceCode {
   name?: string;
   /** The server signs people in itself: it gives no GitHub token. */
   own?: true;
+  /** The server also signs in with a work account, and this sign-in is not one. */
+  workToo?: true;
   clientId: string;
   accessTokenUrl: string;
   deviceCode: string;
@@ -284,12 +295,29 @@ export interface PendingLogin extends DeviceCode {
   expiresAt: number;
 }
 
-/** Asks for a code: for the GitHub app of the server, or for the server itself when it has none. */
-export async function beginLogin(base: string, fetchFn: typeof fetch): Promise<PendingLogin> {
-  const providers = await call<Providers>(fetchFn, `${base}/api/v1/auth/providers`);
-  const gh = providers.status === 200 ? providers.body.github : null;
+/**
+ * Asks for a code: for the GitHub app of the server, or for the server itself when it has none. With
+ * `work`, for the site of the server, where the person signs in with the account of their company.
+ */
+export async function beginLogin(base: string, fetchFn: typeof fetch, work = false): Promise<PendingLogin> {
+  const { status, body } = await call<Partial<Providers>>(fetchFn, `${base}/api/v1/auth/providers`);
+  const offers = status === 200 ? body : {};
+  if (work && !offers.work)
+    throw new CliError(
+      'UNSUPPORTED',
+      offers.company
+        ? t('{0} is the server of a company: sign in without --work', [base])
+        : t('{0} does not offer sign-in with a work account', [base]),
+    );
+  const own = work || Boolean(offers.company);
+  const gh = work ? offers.work : offers.github;
   if (!gh?.deviceCodeUrl || !gh.accessTokenUrl)
-    throw new CliError('UNSUPPORTED', t('{0} does not offer sign-in with a code', [base]));
+    throw new CliError(
+      'UNSUPPORTED',
+      offers.work
+        ? t('{0} only signs in with a work account: add --work', [base])
+        : t('{0} does not offer sign-in with a code', [base]),
+    );
   const start = await call<{
     device_code?: string;
     user_code?: string;
@@ -311,7 +339,8 @@ export async function beginLogin(base: string, fetchFn: typeof fetch): Promise<P
     );
   return {
     url: base,
-    ...(providers.body.company ? { own: true as const } : {}),
+    ...(own ? { own: true as const } : {}),
+    ...(!own && offers.work ? { workToo: true as const } : {}),
     clientId: gh.clientId,
     accessTokenUrl: gh.accessTokenUrl,
     deviceCode: s.device_code,

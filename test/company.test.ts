@@ -13,8 +13,17 @@ let server: Server;
 let url = '';
 let company: { name: string } | null;
 let codeFrom = '';
+/** The site also signs in with a work account, and enters the code itself. */
+let work = false;
+let github = true;
 let signedIn = true;
 const seen: string[] = [];
+
+const places = (from: string) => ({
+  clientId: 'ahub',
+  deviceCodeUrl: `${from}/api/v1/auth/device/code`,
+  accessTokenUrl: `${from}/api/v1/auth/device/token`,
+});
 
 beforeAll(async () => {
   server = createServer((req, res) => {
@@ -27,11 +36,8 @@ beforeAll(async () => {
     if (at === '/api/v1/auth/providers')
       return send(200, {
         company,
-        github: {
-          clientId: 'ahub',
-          deviceCodeUrl: `${codeFrom || url}/api/v1/auth/device/code`,
-          accessTokenUrl: `${codeFrom || url}/api/v1/auth/device/token`,
-        },
+        github: github ? places(codeFrom || url) : null,
+        ...(work ? { work: { google: true, microsoft: false, ...places(url) } } : {}),
       });
     if (at === '/api/v1/auth/device/code')
       return send(200, {
@@ -63,6 +69,8 @@ afterAll(async () => {
 beforeEach(() => {
   company = { name: 'Acmé Industries' };
   codeFrom = '';
+  work = false;
+  github = true;
   signedIn = true;
   seen.length = 0;
 });
@@ -70,6 +78,54 @@ beforeEach(() => {
 const alone = () => sandbox({}, { AHUB_DEFAULT_REGISTRY: '' });
 const registries = async (sb: Awaited<ReturnType<typeof alone>>) =>
   (await sb.json(['registry', 'list'])).envelope.data.registries as Array<{ name: string; url: string }>;
+
+describe('sign-in with a work account', () => {
+  beforeEach(() => {
+    company = null;
+    work = true;
+    codeFrom = 'https://github.invalid';
+  });
+
+  it('asks the site for the code, and keeps no GitHub token', async () => {
+    const sb = await alone();
+    const { code, out, err } = await sb.text(['login', url, '--work']);
+    expect(code).toBe(0);
+    expect(err).toContain(`open ${url}/activate and enter the code BCDF-GHJK`);
+    expect(err).not.toContain('--work');
+    expect(out).toContain('Signed in to');
+    const stored = JSON.parse(readFileSync(credentialsPath(sb.env), 'utf8'));
+    expect(stored.registries[url]).toMatchObject({ token: 'agk_lea', own: true });
+    expect(stored.registries[url]).not.toHaveProperty('githubToken');
+    // The token was made for this computer: signing out withdraws it.
+    await sb.text(['logout', '--registry', (await registries(sb))[0]!.name]);
+    expect(seen).toContain('POST /api/v1/auth/logout');
+  });
+
+  it('is told to an app that begins with GitHub, which then asks for the other code', async () => {
+    const sb = await alone();
+    codeFrom = '';
+    const first = await sb.json<AccountData>(['login', '--begin', url]);
+    expect(first.envelope.data!.code!.workToo).toBe(true);
+    const other = await sb.json<AccountData>(['login', '--begin', '--work', url]);
+    expect(other.envelope.data!.code).toMatchObject({ verificationUri: `${url}/activate` });
+    expect(other.envelope.data!.code).not.toHaveProperty('workToo');
+    expect((await sb.json<AccountData>(['login', '--finish', url])).envelope.data!.signedIn).toBe(true);
+  });
+
+  it('says how to sign in when the server does it otherwise', async () => {
+    const sb = await alone();
+    await sb.text(['login', url, '--work']);
+    const why = async (...more: string[]) =>
+      (await sb.json(['login', '--begin', url, ...more])).envelope.error!.message;
+    github = false;
+    expect(await why()).toContain('add --work');
+    work = false;
+    expect(await why('--work')).toContain('does not offer sign-in with a work account');
+    company = { name: 'Acmé' };
+    expect(await why('--work')).toContain('without --work');
+    expect((await sb.text(['login', '--work', '--with-token'])).err).toContain('do not go together');
+  });
+});
 
 describe('the server of a company', () => {
   it('signs in with its address alone, and adds it to the registries', async () => {

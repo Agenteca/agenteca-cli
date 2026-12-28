@@ -2370,6 +2370,10 @@
             },
             "expiresAt": {
               "type": "string"
+            },
+            "workToo": {
+              "const": true,
+              "description": "The server also signs in with a work account, Google or Microsoft: login --begin --work (1.10)."
             }
           },
           "required": [

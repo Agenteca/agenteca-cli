@@ -233,10 +233,11 @@ export class AhubClient {
    * Asks for a code that the user enters on GitHub, or on the site of their company (`data.code`), to
    * sign in to an Agenteca server. `finishLogin` then waits for their agreement. `server`: the address
    * of a server that is not among the registries yet, as the user wrote it; it is added once they are
-   * signed in, and `data.url` is what `finishLogin` takes.
+   * signed in, and `data.url` is what `finishLogin` takes. `work`: with the Google or Microsoft account
+   * of their company, where the server offers it (`data.code.workToo`).
    */
-  beginLogin(o: { registry?: string; server?: string } = {}): Promise<Envelope<AccountData>> {
-    return this.run(['login', '--begin', ...AhubClient.where(o)]);
+  beginLogin(o: { registry?: string; server?: string; work?: boolean } = {}): Promise<Envelope<AccountData>> {
+    return this.run(['login', '--begin', ...(o.work ? ['--work'] : []), ...AhubClient.where(o)]);
   }
 
   /** Waits for the user to enter the code, at most as long as the code works; `signal` gives it up. */

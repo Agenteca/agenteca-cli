@@ -67,6 +67,12 @@ A company can show the extensions of its own git repositories to its people in a
 ahub login
 ```
 
+With the Google or Microsoft account that your company gives you, add `--work`: the code that appears is entered on the site.
+
+```bash
+ahub login --work
+```
+
 If your company runs Agenteca on its own server, give the address of its site: a code appears, which you enter on that site. The server is then added to your registries.
 
 ```bash
@@ -166,7 +172,7 @@ const plan = await ahub.plan('add', ['acme/code-review'], { tools: ['claude'] })
 if (plan.ok) await ahub.apply('add', ['acme/code-review'], plan.data.planHash, { tools: ['claude'] });
 ```
 
-To sign in from an app: `beginLogin()` gives the code that the user enters on GitHub and its address, `finishLogin()` waits for them. For the server of a company, both take its address: `beginLogin({ server: 'agenteca.your-company.com' })`, and the code is entered on its site. In a terminal, `ahub login [server] --begin --json` and `ahub login [server] --finish --json` do the same.
+To sign in from an app: `beginLogin()` gives the code that the user enters on GitHub and its address, `finishLogin()` waits for them. When `code.workToo` is set, `beginLogin({ work: true })` gives the code for a work account instead. For the server of a company, both take its address: `beginLogin({ server: 'agenteca.your-company.com' })`, and the code is entered on its site. In a terminal, `ahub login [server] --begin --json` and `ahub login [server] --finish --json` do the same.
 
 The client has no dependency: it runs the binary and reads the envelope. Pass `env: { ...process.env, AHUB_LANG: 'fr' }` to get messages in another language.
 

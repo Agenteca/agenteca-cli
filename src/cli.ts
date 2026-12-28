@@ -1581,14 +1581,14 @@ export async function run(argv: string[], terminal: IO): Promise<number> {
     return { name: found.name, url: found.url.replace(/\/+$/, '') };
   };
   /** The server of `ahub login <server>`: one of the registries by its name or address, or a new one. */
-  const serverNamed = async (given: string): Promise<SignInServer> => {
+  const serverNamed = async (given: string, work?: boolean): Promise<SignInServer> => {
     const servers = (await registriesInUse()).filter((r) => r.kind === 'server');
     const known = (url: string) => servers.find((r) => sameServer(r.url, url));
     const named = servers.find((r) => r.name === given.trim());
     if (named) return serverRegistry(named.name);
     const typed = typedServer(given);
     const there = known(typed) ?? known(new URL(typed).origin);
-    return there ? serverRegistry(there.name) : meetServer(given, fetchWithDeadline(30_000));
+    return there ? serverRegistry(there.name) : meetServer(given, fetchWithDeadline(30_000), work);
   };
   /** Adds a server that was named by its address, under a name that is free. */
   const addServer = async ({ name, url }: SignInServer): Promise<string> => {
@@ -1639,6 +1639,7 @@ export async function run(argv: string[], terminal: IO): Promise<number> {
           t('sign in to an Agenteca server, to publish packages or to use its private catalogs and spaces'),
         )
         .argument('[server]', t('address of the server of your company, or name of a registry'))
+        .option('--work', t('with the Google or Microsoft account that your company gives you'))
         .option('--with-token', t('read an API token of the server on the standard input, without GitHub'))
         .option('--begin', t('for an app: ask for the code to enter, and stop there'))
         .option('--finish', t('for an app: wait for the agreement that --begin asked for')),
@@ -1646,11 +1647,19 @@ export async function run(argv: string[], terminal: IO): Promise<number> {
   ).action(
     (
       server: string | undefined,
-      opts: CommonOpts & { registry?: string; withToken?: boolean; begin?: boolean; finish?: boolean },
+      opts: CommonOpts & {
+        registry?: string;
+        work?: boolean;
+        withToken?: boolean;
+        begin?: boolean;
+        finish?: boolean;
+      },
     ) =>
       exec<AccountData>('login', opts, async () => {
         if ([opts.withToken, opts.begin, opts.finish].filter(Boolean).length > 1)
           throw new CliError('USAGE', t('--with-token, --begin and --finish do not go together'));
+        if (opts.work && opts.withToken)
+          throw new CliError('USAGE', t('--work and --with-token do not go together'));
         if (server !== undefined && opts.registry !== undefined)
           throw new CliError('USAGE', t('give the server or --registry, not both'));
         // The server was asked by --begin already, which kept what it answered.
@@ -1661,7 +1670,7 @@ export async function run(argv: string[], terminal: IO): Promise<number> {
             ? { name: begun.name, url: begun.url, add: true }
             : server === undefined
               ? await serverRegistry(opts.registry)
-              : await serverNamed(server);
+              : await serverNamed(server, opts.work);
         /** Keeps the sign-in, then reads the private spaces of the account: their rules apply from now on. */
         const signedIn = async (cred: Credential): Promise<Outcome<AccountData>> => {
           if (reg.add) reg.name = await addServer(reg);
@@ -1678,16 +1687,21 @@ export async function run(argv: string[], terminal: IO): Promise<number> {
           };
         };
         if (opts.begin) {
-          const pending = await beginLogin(reg.url, fetchWithDeadline(30_000));
+          const pending = await beginLogin(reg.url, fetchWithDeadline(30_000), opts.work);
           await keepPending(io.env, { ...pending, ...(reg.add ? { name: reg.name } : {}) });
-          const { userCode, verificationUri } = pending;
+          const { userCode, verificationUri, workToo } = pending;
           return {
             data: {
               registry: reg.name,
               url: reg.url,
               login: null,
               signedIn: false,
-              code: { userCode, verificationUri, expiresAt: new Date(pending.expiresAt).toISOString() },
+              code: {
+                userCode,
+                verificationUri,
+                expiresAt: new Date(pending.expiresAt).toISOString(),
+                ...(workToo ? { workToo } : {}),
+              },
             },
             human: t('To sign in, open {0} and enter the code {1}', [verificationUri, userCode]),
           };
@@ -1716,9 +1730,10 @@ export async function run(argv: string[], terminal: IO): Promise<number> {
             'USAGE',
             t('"ahub login" shows a code to enter: run it in a terminal, without --json'),
           );
-        const pending = await beginLogin(reg.url, fetch);
+        const pending = await beginLogin(reg.url, fetch, opts.work);
+        const work = `${loginCommand(reg.url)} --work`;
         io.err(
-          `${t('To sign in, open {0} and enter the code {1}', [pending.verificationUri, pending.userCode])}\n${t('Waiting for your agreement on {0}…', [placeOf(pending.verificationUri)])}\n`,
+          `${pending.workToo ? `${t('With the Google or Microsoft account that your company gives you: {0}', [work])}\n` : ''}${t('To sign in, open {0} and enter the code {1}', [pending.verificationUri, pending.userCode])}\n${t('Waiting for your agreement on {0}…', [placeOf(pending.verificationUri)])}\n`,
         );
         // It can take minutes: no deadline here.
         return signedIn(await finishLogin(pending, fetch));

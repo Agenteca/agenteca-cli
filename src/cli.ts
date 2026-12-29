@@ -1686,6 +1686,10 @@ export async function run(argv: string[], terminal: IO): Promise<number> {
             ].join('\n'),
           };
         };
+        const workHint = (pending: { workToo?: true }, options: string): string =>
+          pending.workToo
+            ? `${t('With the Google or Microsoft account that your company gives you: {0}', [`${loginCommand(reg.url)} ${options}`])}\n`
+            : '';
         const work = async () =>
           opts.work || ((await credentialFor(io.env, reg.url))?.work ? ('before' as const) : false);
         if (opts.begin) {
@@ -1705,7 +1709,7 @@ export async function run(argv: string[], terminal: IO): Promise<number> {
                 ...(workToo ? { workToo } : {}),
               },
             },
-            human: t('To sign in, open {0} and enter the code {1}', [verificationUri, userCode]),
+            human: `${workHint(pending, '--begin --work')}${t('To sign in, open {0} and enter the code {1}', [verificationUri, userCode])}`,
           };
         }
         if (opts.finish) {
@@ -1733,9 +1737,8 @@ export async function run(argv: string[], terminal: IO): Promise<number> {
             t('"ahub login" shows a code to enter: run it in a terminal, without --json'),
           );
         const pending = await beginLogin(reg.url, fetch, await work());
-        const other = `${loginCommand(reg.url)} --work`;
         io.err(
-          `${pending.workToo ? `${t('With the Google or Microsoft account that your company gives you: {0}', [other])}\n` : ''}${t('To sign in, open {0} and enter the code {1}', [pending.verificationUri, pending.userCode])}\n${t('Waiting for your agreement on {0}…', [placeOf(pending.verificationUri)])}\n`,
+          `${workHint(pending, '--work')}${t('To sign in, open {0} and enter the code {1}', [pending.verificationUri, pending.userCode])}\n${t('Waiting for your agreement on {0}…', [placeOf(pending.verificationUri)])}\n`,
         );
         // It can take minutes: no deadline here.
         return signedIn(await finishLogin(pending, fetch));

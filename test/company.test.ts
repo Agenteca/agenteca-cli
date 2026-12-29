@@ -116,6 +116,7 @@ describe('sign-in with a work account', () => {
     codeFrom = '';
     const first = await sb.json<AccountData>(['login', '--begin', url]);
     expect(first.envelope.data!.code!.workToo).toBe(true);
+    expect((await sb.text(['login', '--begin', url])).out).toContain('--begin --work');
     const other = await sb.json<AccountData>(['login', '--begin', '--work', url]);
     expect(other.envelope.data!.code).toMatchObject({ verificationUri: `${url}/activate` });
     expect(other.envelope.data!.code).not.toHaveProperty('workToo');

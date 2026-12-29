@@ -35,6 +35,8 @@ export interface Credential {
   githubToken?: string;
   /** Signed in with a code of the server itself, without GitHub: it is revoked when signing out. */
   own?: true;
+  /** Signed in with a work account, Google or Microsoft: `ahub login` goes back to it. */
+  work?: true;
   login: string;
   savedAt: string;
   /** Address of the server as it is written, when it has capital letters: the key has none. */
@@ -284,6 +286,8 @@ export interface PendingLogin extends DeviceCode {
   name?: string;
   /** The server signs people in itself: it gives no GitHub token. */
   own?: true;
+  /** With a work account. */
+  work?: true;
   /** The server also signs in with a work account, and this sign-in is not one. */
   workToo?: true;
   clientId: string;
@@ -297,11 +301,17 @@ export interface PendingLogin extends DeviceCode {
 
 /**
  * Asks for a code: for the GitHub app of the server, or for the server itself when it has none. With
- * `work`, for the site of the server, where the person signs in with the account of their company.
+ * `work`, for the site of the server, where the person signs in with the account of their company;
+ * `before`: they did so the last time, and do it again if the server still offers it.
  */
-export async function beginLogin(base: string, fetchFn: typeof fetch, work = false): Promise<PendingLogin> {
+export async function beginLogin(
+  base: string,
+  fetchFn: typeof fetch,
+  asked: boolean | 'before' = false,
+): Promise<PendingLogin> {
   const { status, body } = await call<Partial<Providers>>(fetchFn, `${base}/api/v1/auth/providers`);
   const offers = status === 200 ? body : {};
+  const work = asked === 'before' ? Boolean(offers.work) : asked;
   if (work && !offers.work)
     throw new CliError(
       'UNSUPPORTED',
@@ -340,6 +350,7 @@ export async function beginLogin(base: string, fetchFn: typeof fetch, work = fal
   return {
     url: base,
     ...(own ? { own: true as const } : {}),
+    ...(work ? { work: true as const } : {}),
     ...(!own && offers.work ? { workToo: true as const } : {}),
     clientId: gh.clientId,
     accessTokenUrl: gh.accessTokenUrl,
@@ -396,6 +407,7 @@ export async function finishLogin(
   return {
     token: session.body.token,
     ...(pending.own ? { own: true as const } : { githubToken }),
+    ...(pending.work ? { work: true as const } : {}),
     login: session.body.user?.login ?? '',
     savedAt: new Date().toISOString(),
   };

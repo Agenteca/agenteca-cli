@@ -7,7 +7,7 @@ This project follows [Semantic Versioning](https://semver.org/) and the
 
 ### Added
 
-- `ahub login --work`: sign in to an Agenteca server with the Google or Microsoft account that your company gives you, where the server offers it. The code is entered on the site of the server.
+- `ahub login --work`: sign in to an Agenteca server with the Google or Microsoft account that your company gives you, where the server offers it. The code is entered on the site of the server. Signing in again goes back to the same kind of account.
 - Contract 1.10: `code.workToo` on `login --begin`, when the server also signs in with a work account. The client gains `work` on `beginLogin`.
 
 ## [0.12.0] - 2026-12-28

@@ -96,6 +96,16 @@ describe('sign-in with a work account', () => {
     const stored = JSON.parse(readFileSync(credentialsPath(sb.env), 'utf8'));
     expect(stored.registries[url]).toMatchObject({ token: 'agk_lea', own: true });
     expect(stored.registries[url]).not.toHaveProperty('githubToken');
+    // Signing in again goes back to the same account, as long as the server offers it.
+    const again = await sb.text(['login', url]);
+    expect(again.err).toContain(`open ${url}/activate`);
+    expect(again.err).not.toContain('--work');
+    work = false;
+    codeFrom = '';
+    expect((await sb.text(['login', url])).code).toBe(0);
+    const now = JSON.parse(readFileSync(credentialsPath(sb.env), 'utf8'));
+    expect(now.registries[url]).toMatchObject({ githubToken: 'once' });
+    expect(now.registries[url]).not.toHaveProperty('work');
     // The token was made for this computer: signing out withdraws it.
     await sb.text(['logout', '--registry', (await registries(sb))[0]!.name]);
     expect(seen).toContain('POST /api/v1/auth/logout');
@@ -117,9 +127,11 @@ describe('sign-in with a work account', () => {
     await sb.text(['login', url, '--work']);
     const why = async (...more: string[]) =>
       (await sb.json(['login', '--begin', url, ...more])).envelope.error!.message;
+    await sb.text(['logout', '--registry', (await registries(sb))[0]!.name]);
     github = false;
     expect(await why()).toContain('add --work');
     work = false;
+    expect(await why()).toContain('does not offer sign-in with a code');
     expect(await why('--work')).toContain('does not offer sign-in with a work account');
     company = { name: 'Acmé' };
     expect(await why('--work')).toContain('without --work');

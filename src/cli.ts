@@ -1686,8 +1686,10 @@ export async function run(argv: string[], terminal: IO): Promise<number> {
             ].join('\n'),
           };
         };
+        const work = async () =>
+          opts.work || ((await credentialFor(io.env, reg.url))?.work ? ('before' as const) : false);
         if (opts.begin) {
-          const pending = await beginLogin(reg.url, fetchWithDeadline(30_000), opts.work);
+          const pending = await beginLogin(reg.url, fetchWithDeadline(30_000), await work());
           await keepPending(io.env, { ...pending, ...(reg.add ? { name: reg.name } : {}) });
           const { userCode, verificationUri, workToo } = pending;
           return {
@@ -1730,10 +1732,10 @@ export async function run(argv: string[], terminal: IO): Promise<number> {
             'USAGE',
             t('"ahub login" shows a code to enter: run it in a terminal, without --json'),
           );
-        const pending = await beginLogin(reg.url, fetch, opts.work);
-        const work = `${loginCommand(reg.url)} --work`;
+        const pending = await beginLogin(reg.url, fetch, await work());
+        const other = `${loginCommand(reg.url)} --work`;
         io.err(
-          `${pending.workToo ? `${t('With the Google or Microsoft account that your company gives you: {0}', [work])}\n` : ''}${t('To sign in, open {0} and enter the code {1}', [pending.verificationUri, pending.userCode])}\n${t('Waiting for your agreement on {0}…', [placeOf(pending.verificationUri)])}\n`,
+          `${pending.workToo ? `${t('With the Google or Microsoft account that your company gives you: {0}', [other])}\n` : ''}${t('To sign in, open {0} and enter the code {1}', [pending.verificationUri, pending.userCode])}\n${t('Waiting for your agreement on {0}…', [placeOf(pending.verificationUri)])}\n`,
         );
         // It can take minutes: no deadline here.
         return signedIn(await finishLogin(pending, fetch));

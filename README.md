@@ -216,15 +216,25 @@ The list of registries and the settings below are the only file specific to `ahu
 
 ## Install counts
 
-Catalogs show how often each package is installed. After installing or updating packages, `ahub` tells the Agenteca catalog that lists each of them three things: the package name, its version and the target tool. Nothing else is sent: no identifier, nothing about the project, and the catalog does not keep the IP address. Catalogs that do not list the package hear nothing, and git or folder registries are never told anything.
+Catalogs show how often each package is installed, and their administrators see what fails and what is removed, to repair what does not work. `ahub` tells the Agenteca catalog that lists a package:
 
-The first time it would send something, `ahub` explains it and sends nothing; counts start with the next install. It is off:
+| When                              | What is sent                                                                           |
+| --------------------------------- | -------------------------------------------------------------------------------------- |
+| A package is installed or updated | its name, its version, the target tool                                                 |
+| Its installation fails            | its name, its version when it is known, the target tool and a reason of the list below |
+| `ahub remove` takes it off        | its name, the target tool                                                              |
+
+The reasons are `unreachable` (its repository does not answer), `not-found` (the version asked for does not exist), `invalid` (the package is not well made), `security` (our security check stopped it), `conflict` (its files are in the way of others), `unsupported` (the tool cannot take it) and `internal` (a defect of `ahub`). The error message is never sent: it can hold the name of a folder. A plan that you refuse, a command mistyped or a sign-in that is missing count for nothing.
+
+Nothing else is sent: no identifier, nothing about the project, and the catalog does not keep the IP address. Catalogs that do not list the package hear nothing, git or folder registries are never told anything, and nothing is ever counted for the packages of a private space.
+
+The first time it would send something, `ahub` explains it and sends nothing; counts start with the next change. It explains it once more to those who had read the notice of a version before 0.14, which spoke of installs only. It is off:
 
 - after `ahub config set install-count off` (`ahub config get` shows the setting, `on` turns it back on);
 - when `DO_NOT_TRACK` is set;
 - in continuous integration (`CI`, `GITHUB_ACTIONS`, `GITLAB_CI` and the like).
 
-A report never slows an install down by more than a few seconds and never makes it fail.
+A report never slows a command down by more than a few seconds and never makes it fail.
 
 ## Interoperability with `apm`
 

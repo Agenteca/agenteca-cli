@@ -21,7 +21,7 @@
   "API token of {0}: ": "{0} 的 API 令牌：",
   "Added to {0}, but blocked by the security scan: only you see it, with the findings.": "已添加到 {0}，但被安全扫描阻止：只有你能看到它及其发现。",
   "Added to {0}, waiting for a validation.": "已添加到 {0}，等待审核。",
-  "Agenteca counts installs anonymously. From your next install or update of a package listed on an Agenteca catalog, ahub will send that catalog the package name, its version and the target tool: no identifier, no IP address kept, nothing about your project. Nothing was sent this time. To turn it off: ahub config set install-count off (or DO_NOT_TRACK=1).": "Agenteca 会匿名统计安装次数。从你下一次安装或更新 Agenteca 目录中列出的包开始，ahub 会向该目录发送包名、版本和目标工具：不含任何标识符，不保留 IP 地址，不涉及你的项目。本次没有发送任何内容。如需关闭：ahub config set install-count off（或 DO_NOT_TRACK=1）。",
+  "Agenteca counts anonymously what is installed, what is removed and what fails, to repair what does not work. From your next change to a package listed on an Agenteca catalog, ahub will send that catalog the package name, its version, the target tool and, if the installation fails, a reason taken from a short list: no identifier, no IP address kept, no error message, nothing about your project. Nothing was sent this time. To turn it off: ahub config set install-count off (or DO_NOT_TRACK=1).": "Agenteca 会匿名统计安装、移除和安装失败的次数，以便修复不能正常工作的部分。从你下一次更改 Agenteca 目录中列出的包开始，ahub 会向该目录发送包名、版本、目标工具，以及安装失败时从一份简短列表中选出的原因：不含任何标识符，不保留 IP 地址，不含错误信息，不涉及你的项目。本次没有发送任何内容。如需关闭：ahub config set install-count off（或 DO_NOT_TRACK=1）。",
   "Agenteca server to use (default: the official catalog)": "要使用的 Agenteca 服务器（默认：官方目录）",
   "Agents": "代理",
   "All packages are up to date.": "所有包都是最新的。",

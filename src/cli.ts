@@ -3,6 +3,8 @@ import {
   AhubError,
   applyInstall,
   canonicalDepString,
+  concernedPackages,
+  type CountedPackage,
   createContext,
   type DepRef,
   entrySpace,
@@ -11,6 +13,8 @@ import {
   detectTargets,
   discardInstall,
   exportMarketplace,
+  failedInstall,
+  failureReason,
   hasBlocking,
   inferRegistryKind,
   inspectPackage,
@@ -27,9 +31,11 @@ import {
   getLocale,
   installCountOff,
   matchInstalls,
+  matchOutcomes,
   type PackageReport,
   planCopy,
   sendInstalls,
+  sendOutcomes,
   isDefaultRegistryUrl,
   loadConfig,
   loadLock,
@@ -49,6 +55,7 @@ import {
   type ProjectContext,
   refusedBy,
   type RegistryConfig,
+  type RegistryContext,
   registryNameFromUrl,
   saveConfig,
   scanFiles,
@@ -392,19 +399,20 @@ export async function run(argv: string[], terminal: IO): Promise<number> {
     exitCode = o.exit ?? (o.error ? exitCodeFor(o.error.code) : EXIT.OK);
   };
 
+  const errorInfo = (e: unknown): ErrorInfo =>
+    e instanceof AhubError || e instanceof CliError
+      ? {
+          code: e.code as ErrorCode,
+          message: e.message,
+          ...(e.details !== undefined ? { details: e.details } : {}),
+        }
+      : { code: 'INTERNAL', message: e instanceof Error ? e.message : String(e) };
+
   const exec = async <T>(command: string, opts: CommonOpts, fn: () => Promise<Outcome<T>>): Promise<void> => {
     try {
       emit(command, opts.json === true, await fn());
     } catch (e) {
-      const error: ErrorInfo =
-        e instanceof AhubError || e instanceof CliError
-          ? {
-              code: e.code as ErrorCode,
-              message: e.message,
-              ...(e.details !== undefined ? { details: e.details } : {}),
-            }
-          : { code: 'INTERNAL', message: e instanceof Error ? e.message : String(e) };
-      emit(command, opts.json === true, { data: null, error });
+      emit(command, opts.json === true, { data: null, error: errorInfo(e) });
     }
   };
 
@@ -765,45 +773,84 @@ export async function run(argv: string[], terminal: IO): Promise<number> {
   };
 
   /**
-   * Anonymous install counts: tells the Agenteca catalog that lists each newly installed or updated
-   * package its name, version and tool. The first time, only explains it and sends nothing, so that
-   * the user can turn it off first. Never fails the install, and gives up after a few seconds.
+   * Anonymous counts: tells something about packages to the Agenteca catalogs that list them. The first
+   * time, only explains it and sends nothing, so that the user can turn it off first. Never fails the
+   * command, and gives up after a few seconds. `explain`: false where nobody would read the explanation;
+   * nothing is sent then either, until it has been read.
    */
-  const countInstalls = async (ctx: ProjectContext, packages: PackageReport[]): Promise<Warning[]> => {
-    const fresh = packages.filter((p) => p.change !== 'unchanged' && p.source === 'git');
-    if (fresh.length === 0) return [];
+  const tellCatalogs = async <R>(
+    ctx: ProjectContext,
+    find: (catalogs: RegistryConfig[], ctx: RegistryContext) => Promise<R[]>,
+    send: (catalogs: RegistryConfig[], reports: R[], opts: { fetch: typeof fetch }) => Promise<number>,
+    explain = true,
+  ): Promise<Warning[]> => {
     try {
       const config = await loadConfig(io.env);
       if (installCountOff(config, io.env)) return [];
+      if (!config.installOutcomeNotice && !explain) return [];
       const catalogs = effectiveRegistries(config, io.env).filter((r) => r.kind === 'server');
       if (catalogs.length === 0) return [];
       const doFetch = fetchWithDeadline(4000);
-      const reports = await matchInstalls(
-        catalogs,
-        fresh.map((p) => ({
-          identity: p.identity,
-          ...(p.version ? { version: p.version } : {}),
-          targets: p.targets,
-        })),
-        { ...registryContext(ctx), fetch: signedFetch(io.env, doFetch) },
-      );
+      const reports = await find(catalogs, { ...registryContext(ctx), fetch: signedFetch(io.env, doFetch) });
       if (reports.length === 0) return [];
-      if (!config.installCountNotice) {
-        await saveConfig({ ...config, installCountNotice: true }, io.env);
+      if (!config.installOutcomeNotice) {
+        // Those who read the notice of an earlier version read this one too: it says more.
+        await saveConfig({ ...config, installCountNotice: true, installOutcomeNotice: true }, io.env);
         return [
           {
             code: 'INSTALL_COUNT_NOTICE',
             message: t(
-              'Agenteca counts installs anonymously. From your next install or update of a package listed on an Agenteca catalog, ahub will send that catalog the package name, its version and the target tool: no identifier, no IP address kept, nothing about your project. Nothing was sent this time. To turn it off: ahub config set install-count off (or DO_NOT_TRACK=1).',
+              'Agenteca counts anonymously what is installed, what is removed and what fails, to repair what does not work. From your next change to a package listed on an Agenteca catalog, ahub will send that catalog the package name, its version, the target tool and, if the installation fails, a reason taken from a short list: no identifier, no IP address kept, no error message, nothing about your project. Nothing was sent this time. To turn it off: ahub config set install-count off (or DO_NOT_TRACK=1).',
             ),
           },
         ];
       }
-      await sendInstalls(catalogs, reports, { fetch: doFetch });
+      await send(catalogs, reports, { fetch: doFetch });
     } catch {
       // The count is optional: an unreadable configuration or an offline catalog changes nothing.
     }
     return [];
+  };
+
+  const countInstalls = async (ctx: ProjectContext, packages: PackageReport[]): Promise<Warning[]> => {
+    const fresh = packages.filter((p) => p.change !== 'unchanged' && p.source === 'git');
+    if (fresh.length === 0) return [];
+    const counted = fresh.map((p) => ({
+      identity: p.identity,
+      ...(p.version ? { version: p.version } : {}),
+      targets: p.targets,
+    }));
+    return tellCatalogs(ctx, (catalogs, rctx) => matchInstalls(catalogs, counted, rctx), sendInstalls);
+  };
+
+  const countRemovals = async (ctx: ProjectContext, removed: CountedPackage[]): Promise<Warning[]> =>
+    removed.length === 0
+      ? []
+      : tellCatalogs(ctx, (catalogs, rctx) => matchOutcomes(catalogs, removed, rctx), sendOutcomes);
+
+  /** The commands that install: taking off or copying what is there is not an installation. */
+  const INSTALLS = new Set(['add', 'install', 'update']);
+  const countFailures = async (
+    ctx: ProjectContext,
+    command: string,
+    code: ErrorCode,
+    packages: CountedPackage[],
+    explain = true,
+  ): Promise<Warning[]> => {
+    const reason = INSTALLS.has(command) ? failureReason(code) : undefined;
+    if (!reason || packages.length === 0) return [];
+    const failed = packages.map((p) => ({ ...p, reason }));
+    return tellCatalogs(
+      ctx,
+      (catalogs, rctx) => matchOutcomes(catalogs, failed, rctx),
+      sendOutcomes,
+      explain,
+    );
+  };
+  /** The packages that an error is about, when it says so. */
+  const failedPackages = (e: unknown): CountedPackage[] => {
+    const { identities = [], targets = [] } = failedInstall(e);
+    return identities.map((identity) => ({ identity, targets }));
   };
 
   /** Flow shared by add, install, update, remove and copy: plan, safeguards, confirmation, application. */
@@ -814,110 +861,139 @@ export async function run(argv: string[], terminal: IO): Promise<number> {
   ): Promise<void> =>
     exec<ChangeData>(command, opts, async () => {
       const ctx = contextFor(opts);
-      // Taking something off asks nobody.
-      const spaces = await withSpaces(ctx, command === 'remove' ? 'none' : 'known');
-      const { notices = [], ...req } = await build(ctx);
-      if (req.give?.length === 0)
-        return {
-          data: nothingToChange(ctx, [], opts.dryRun === true),
-          warnings: notices,
-          human: t('Everything is up to date: nothing to do.'),
-        };
-      const tools = parseTools(opts.tool);
-      if (tools) req.targets = tools;
-      if (opts.legacySkillPaths) req.legacySkillPaths = true;
-      const prepared = await prepareInstall(ctx, req);
-      const data = toChangeData(prepared, opts.dryRun === true);
-      const warnings: Warning[] = [
-        ...spaceWarnings(spaces),
-        ...notices,
-        ...prepared.diagnostics,
-        ...prepared.plan.conflicts
-          .filter((c) => c.reason === 'merge')
-          .map((c) => ({ code: 'CONFIG_ENTRY_SKIPPED', message: c.message, path: c.path })),
-      ];
-      const stop = async (error: ErrorInfo, human = render.plan(data)): Promise<Outcome<ChangeData>> => {
-        await discardInstall(prepared);
-        return { data, warnings, human, error };
-      };
-
-      if (opts.dryRun) {
-        await discardInstall(prepared);
-        return { data, warnings, human: t('{0}\nDry run: nothing was written.', [render.plan(data)]) };
+      try {
+        return await changeIn(ctx, command, opts, build);
+      } catch (e) {
+        const { code } = errorInfo(e);
+        const warnings =
+          e instanceof CliError ? [] : await countFailures(ctx, command, code, failedPackages(e));
+        return { data: null, warnings, error: errorInfo(e) };
       }
-      if (opts.expectPlan && opts.expectPlan !== prepared.planHash) {
-        return stop({
-          code: 'PLAN_CHANGED',
-          message: t(
-            'the content changed since the approved plan: run again with --dry-run to see the new plan',
-          ),
-        });
-      }
-      if (prepared.blocked && !opts.allowUnsafe) {
-        return stop({
-          code: 'SCAN_BLOCKED',
-          message: t(
-            'our security check found {0} serious problem(s): nothing was installed. To install anyway, at your own risk: --allow-unsafe',
-            [data.scan.summary.critical],
-          ),
-        });
-      }
-
-      const overwrite = new Set<string>(opts.overwrite ?? []);
-      const fileConflicts = prepared.plan.conflicts.filter((c) => c.reason !== 'merge');
-      const uncovered = (): typeof fileConflicts =>
-        opts.force ? [] : fileConflicts.filter((c) => !overwrite.has(c.path));
-      const changed = hasChanges(prepared);
-
-      if (!opts.json && changed) say(`${render.plan(data)}\n`);
-      if (uncovered().length > 0) {
-        if (interactive(opts)) {
-          for (const c of uncovered()) {
-            if (await yes(t('{0}. Overwrite or delete it?', [c.message]))) overwrite.add(c.path);
-          }
-        }
-        if (uncovered().length > 0) {
-          return stop(
-            {
-              code: 'FILE_MODIFIED',
-              message: t(
-                '{0} file(s) edited by hand or unmanaged: nothing was written. Explicit agreement: --overwrite <path> (or --force for all)',
-                [uncovered().length],
-              ),
-              details: { conflicts: uncovered() },
-            },
-            '',
-          );
-        }
-      }
-      if (changed && !opts.yes) {
-        if (!interactive(opts)) {
-          return stop(
-            {
-              code: 'CONFIRMATION_REQUIRED',
-              message: t('confirmation required: run again with --yes (after a --dry-run to read the plan)'),
-            },
-            '',
-          );
-        }
-        if (!(await yes(t('Apply these changes?')))) {
-          return stop({ code: 'CONFIRMATION_REQUIRED', message: t('cancelled: nothing was written') }, '');
-        }
-      }
-
-      const result = await applyInstall(prepared, {
-        overwrite: opts.force ? 'all' : overwrite,
-        ...(opts.allowUnsafe ? { allowUnsafe: true } : {}),
-      });
-      data.applied = true;
-      data.result = { written: result.written, removed: result.removed, skipped: result.skipped };
-      if (command !== 'remove') warnings.push(...(await countInstalls(ctx, prepared.packages)));
-      return {
-        data,
-        warnings,
-        human: changed ? render.applied(data) : t('Everything is up to date: nothing to do.'),
-      };
     });
+
+  const changeIn = async (
+    ctx: ProjectContext,
+    command: string,
+    opts: ChangeOpts,
+    build: (ctx: ProjectContext) => Promise<ChangeRequest>,
+  ): Promise<Outcome<ChangeData>> => {
+    // Taking something off asks nobody.
+    const spaces = await withSpaces(ctx, command === 'remove' ? 'none' : 'known');
+    const { notices = [], ...req } = await build(ctx);
+    if (req.give?.length === 0)
+      return {
+        data: nothingToChange(ctx, [], opts.dryRun === true),
+        warnings: notices,
+        human: t('Everything is up to date: nothing to do.'),
+      };
+    const tools = parseTools(opts.tool);
+    if (tools) req.targets = tools;
+    if (opts.legacySkillPaths) req.legacySkillPaths = true;
+    const prepared = await prepareInstall(ctx, req);
+    const data = toChangeData(prepared, opts.dryRun === true);
+    const warnings: Warning[] = [
+      ...spaceWarnings(spaces),
+      ...notices,
+      ...prepared.diagnostics,
+      ...prepared.plan.conflicts
+        .filter((c) => c.reason === 'merge')
+        .map((c) => ({ code: 'CONFIG_ENTRY_SKIPPED', message: c.message, path: c.path })),
+    ];
+    const stop = async (error: ErrorInfo, human = render.plan(data)): Promise<Outcome<ChangeData>> => {
+      await discardInstall(prepared);
+      return { data, warnings, human, error };
+    };
+
+    /** What stands in the way of the packages, told to the catalogs that list them. */
+    const refused = (code: ErrorCode, why: 'scan' | 'files', explain = true) =>
+      countFailures(ctx, command, code, concernedPackages(prepared, why), explain);
+
+    if (opts.dryRun) {
+      await discardInstall(prepared);
+      // The app and the editors stop there: their buttons are for a plan that can be applied.
+      if (prepared.blocked && !opts.allowUnsafe) await refused('SCAN_BLOCKED', 'scan', false);
+      return { data, warnings, human: t('{0}\nDry run: nothing was written.', [render.plan(data)]) };
+    }
+    if (opts.expectPlan && opts.expectPlan !== prepared.planHash) {
+      return stop({
+        code: 'PLAN_CHANGED',
+        message: t(
+          'the content changed since the approved plan: run again with --dry-run to see the new plan',
+        ),
+      });
+    }
+    if (prepared.blocked && !opts.allowUnsafe) {
+      warnings.push(...(await refused('SCAN_BLOCKED', 'scan')));
+      return stop({
+        code: 'SCAN_BLOCKED',
+        message: t(
+          'our security check found {0} serious problem(s): nothing was installed. To install anyway, at your own risk: --allow-unsafe',
+          [data.scan.summary.critical],
+        ),
+      });
+    }
+
+    const overwrite = new Set<string>(opts.overwrite ?? []);
+    const fileConflicts = prepared.plan.conflicts.filter((c) => c.reason !== 'merge');
+    const uncovered = (): typeof fileConflicts =>
+      opts.force ? [] : fileConflicts.filter((c) => !overwrite.has(c.path));
+    const changed = hasChanges(prepared);
+
+    if (!opts.json && changed) say(`${render.plan(data)}\n`);
+    if (uncovered().length > 0) {
+      if (interactive(opts)) {
+        for (const c of uncovered()) {
+          if (await yes(t('{0}. Overwrite or delete it?', [c.message]))) overwrite.add(c.path);
+        }
+      }
+      if (uncovered().length > 0) {
+        // Someone who was asked and said no has chosen: nothing failed.
+        if (!interactive(opts)) warnings.push(...(await refused('FILE_MODIFIED', 'files')));
+        return stop(
+          {
+            code: 'FILE_MODIFIED',
+            message: t(
+              '{0} file(s) edited by hand or unmanaged: nothing was written. Explicit agreement: --overwrite <path> (or --force for all)',
+              [uncovered().length],
+            ),
+            details: { conflicts: uncovered() },
+          },
+          '',
+        );
+      }
+    }
+    if (changed && !opts.yes) {
+      if (!interactive(opts)) {
+        return stop(
+          {
+            code: 'CONFIRMATION_REQUIRED',
+            message: t('confirmation required: run again with --yes (after a --dry-run to read the plan)'),
+          },
+          '',
+        );
+      }
+      if (!(await yes(t('Apply these changes?')))) {
+        return stop({ code: 'CONFIRMATION_REQUIRED', message: t('cancelled: nothing was written') }, '');
+      }
+    }
+
+    const result = await applyInstall(prepared, {
+      overwrite: opts.force ? 'all' : overwrite,
+      ...(opts.allowUnsafe ? { allowUnsafe: true } : {}),
+    });
+    data.applied = true;
+    data.result = { written: result.written, removed: result.removed, skipped: result.skipped };
+    warnings.push(
+      ...(command === 'remove'
+        ? await countRemovals(ctx, prepared.removedByName)
+        : await countInstalls(ctx, prepared.packages)),
+    );
+    return {
+      data,
+      warnings,
+      human: changed ? render.applied(data) : t('Everything is up to date: nothing to do.'),
+    };
+  };
 
   const program = new Command('ahub')
     .description(
@@ -1965,6 +2041,7 @@ export async function run(argv: string[], terminal: IO): Promise<number> {
       else delete cfg.installCount;
       // Choosing either way is an informed choice: the first-install notice is no longer needed.
       cfg.installCountNotice = true;
+      cfg.installOutcomeNotice = true;
       await saveConfig(cfg, io.env);
       const data = await settings();
       return { data, human: render.config(data) };

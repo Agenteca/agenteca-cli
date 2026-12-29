@@ -5,6 +5,14 @@ This project follows [Semantic Versioning](https://semver.org/) and the
 
 ## [Unreleased]
 
+### Added
+
+- The anonymous counts say when an installation fails, with a reason of a short list and never the message of the error, and when a package is removed. They go to the catalog that lists the package, under the same setting as the installs (`ahub config set install-count off`, `DO_NOT_TRACK`, continuous integration). `ahub` explains it once more before sending anything, to those who had read the previous notice too. Nothing is ever counted for the packages of a private space.
+
+### Changed
+
+- With `--json`, `warnings` can hold something next to an `error` of `add`, `install`, `update` and `remove`: the notice about these counts (`INSTALL_COUNT_NOTICE`), which a client has to show.
+
 ## [0.13.0] - 2026-12-29
 
 ### Added

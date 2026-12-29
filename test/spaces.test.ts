@@ -412,7 +412,14 @@ describe('installing from a private space', () => {
     await sb.json(['config', 'set', 'install-count', 'on']);
     await sb.json(['remove', 'invoices', '--yes']);
     await add(sb, `invoices@${ACME}`);
-    expect(asked('install')).toEqual([]);
+    // Nor of what is removed, or fails.
+    world.extensions[12]!.files = { 'SKILL.md': skill('invoices', 'New.') };
+    world.extensions[12]!.seen = ['alice'];
+    expect((await sb.json(['update', '--yes'])).code).not.toBe(0);
+    expect([...asked('install'), ...asked('outcome')]).toEqual([]);
+    seen.length = 0;
+    await sb.json(['remove', 'invoices', '--yes']);
+    expect(seen).toEqual([]);
   });
 });
 

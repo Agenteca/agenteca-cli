@@ -5,6 +5,20 @@ This project follows [Semantic Versioning](https://semver.org/) and the
 
 ## [Unreleased]
 
+### Added
+
+- `ahub` with no command shows three commands to try. It showed nothing at all.
+- A name that no catalog has: `ahub add` says which one was probably meant, or how to look for it.
+- Contract 1.11: the error `GIT_MISSING`, when git is not installed. Its message says where to get it.
+
+### Changed
+
+- Started by `npx`, `ahub` gives commands that start with `npx @agenteca/cli`: `ahub` is not a command of that terminal.
+
+### Fixed
+
+- `ahub registry` and `ahub config` alone show their help. They showed nothing.
+
 ## [0.14.0] - 2026-12-29
 
 ### Added

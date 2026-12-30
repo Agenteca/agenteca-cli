@@ -8,14 +8,19 @@ The package format is **OpenAPM** (`apm.yml`, `apm.lock.yaml`): a project manage
 
 > Status: 0.14.0. The official catalog, [agenteca.org](https://agenteca.org), is searched with no setup.
 
+It needs Node.js 22 or later, and Git.
+
 ```bash
 npm install -g @agenteca/cli
 ```
 
+To try it without installing it, type `npx @agenteca/cli` in place of `ahub`.
+
 ## In two minutes
 
 ```bash
-ahub add acme/code-review@v1.2.0 --tool claude,cursor
+ahub search contract review
+ahub add pdf@agenteca --tool claude,cursor
 ```
 
 `ahub` resolves the version, reads the package, scans it, then **shows everything that will be written** — files, hooks, MCP servers — and asks for confirmation. Nothing is written before that.

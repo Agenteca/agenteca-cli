@@ -104,6 +104,7 @@ import {
   storeCredential,
   whoami,
 } from './account.js';
+import { nearest } from './nearest.js';
 import * as render from './render.js';
 import {
   leaveSpaces,
@@ -346,6 +347,9 @@ function requestedLocale(argv: string[], env: NodeJS.ProcessEnv): Locale {
   return detectLocale(env);
 }
 
+/** What the person types to call this program: started by npx, `ahub` is not a command of their terminal. */
+const typed = (env: NodeJS.ProcessEnv): string => (env.npm_command === 'exec' ? 'npx @agenteca/cli' : 'ahub');
+
 /** Entry point of the CLI. Returns the exit code. */
 const limitData = ({ space, name, rule }: SpaceLimit): SpaceLimitData => ({ space, name, rule });
 
@@ -376,6 +380,7 @@ export async function run(argv: string[], terminal: IO): Promise<number> {
   const wantsJson = argv.includes('--json');
   const verbose = argv.includes('--verbose');
   let usageOutput = '';
+  const ahub = typed(io.env);
 
   const emit = <T>(command: string, json: boolean, o: Outcome<T>): void => {
     const warnings = o.warnings ?? [];
@@ -680,12 +685,17 @@ export async function run(argv: string[], terminal: IO): Promise<number> {
     if (own.length === 1 && matches.length === 0) return inSpace(own[0]!);
     if (matches.length === 0) {
       const failed = found.failures.map((f) => `${f.registry}: ${f.message}`).join('; ');
+      const meant = nearest(
+        parsed.name,
+        found.entries.filter((e) => !refusedEntry(e, spaces.limits)).map((e) => e.name),
+      );
       throw new AhubError(
         'NOT_FOUND',
         (parsed.registry
           ? t('no package "{0}" in registry "{1}"', [parsed.name, parsed.registry])
           : t('no package "{0}" in the configured registries', [parsed.name])) +
-          (failed ? t(' (failed registries: {0})', [failed]) : ''),
+          (failed ? t(' (failed registries: {0})', [failed]) : '') +
+          `\n${meant ? t('Did you mean "{0}"?', [meant]) : t('To look for it: {0}', [`${ahub} search ${parsed.name}`])}`,
       );
     }
     if (matches.length + own.length > 1) {
@@ -1343,7 +1353,7 @@ export async function run(argv: string[], terminal: IO): Promise<number> {
             code: 'NO_REGISTRY',
             message: t('every registry is turned off: "ahub registry add <url>"'),
           });
-        return { data, warnings, human: render.search(data, process.stdout.columns || 100) };
+        return { data, warnings, human: render.search(data, process.stdout.columns || 100, ahub) };
       }),
     );
 
@@ -1374,7 +1384,7 @@ export async function run(argv: string[], terminal: IO): Promise<number> {
           ...spaceWarnings(spaces),
           ...failures.map((f) => ({ code: 'REGISTRY_FAILED', message: `${f.registry} : ${f.message}` })),
         ];
-        return { data, warnings, human: render.packs(data, process.stdout.columns || 100) };
+        return { data, warnings, human: render.packs(data, process.stdout.columns || 100, ahub) };
       }),
     );
 
@@ -2056,8 +2066,11 @@ export async function run(argv: string[], terminal: IO): Promise<number> {
         e.code === 'commander.helpDisplayed' ||
         e.code === 'commander.version' ||
         e.code === 'commander.help'
-      )
+      ) {
+        // No command was given: commander takes the help it then shows for an error message.
+        if (usageOutput) io.out(program.args.length > 0 ? usageOutput : render.firstSteps(ahub));
         return EXIT.OK;
+      }
       const message = e.message.replace(/^error: /, '');
       if (wantsJson) {
         const envelope: Envelope = {

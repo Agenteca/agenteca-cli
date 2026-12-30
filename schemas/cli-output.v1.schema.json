@@ -820,6 +820,7 @@
             "NOT_FOUND",
             "RESOLUTION_FAILED",
             "GIT_FAILED",
+            "GIT_MISSING",
             "PACKAGE_INVALID",
             "SCAN_BLOCKED",
             "FILE_MODIFIED",

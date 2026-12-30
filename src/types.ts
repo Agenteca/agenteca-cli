@@ -4,7 +4,7 @@
  * by the client used in the extensions.
  */
 
-export const SCHEMA_VERSION = '1.10';
+export const SCHEMA_VERSION = '1.11';
 
 export type ErrorCode =
   | 'USAGE'
@@ -14,6 +14,8 @@ export type ErrorCode =
   | 'NOT_FOUND'
   | 'RESOLUTION_FAILED'
   | 'GIT_FAILED'
+  /** Git is not installed on this computer (contract 1.11). */
+  | 'GIT_MISSING'
   | 'PACKAGE_INVALID'
   | 'SCAN_BLOCKED'
   | 'FILE_MODIFIED'

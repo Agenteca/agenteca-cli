@@ -344,7 +344,7 @@ export function spaces(list: SpaceData[]): string {
   ]);
 }
 
-export function search(data: SearchData, width = 100): string {
+export function search(data: SearchData, width = 100, ahub = 'ahub'): string {
   const left = limits(data.limits, data.hidden);
   if (data.results.length === 0)
     return [
@@ -369,14 +369,35 @@ export function search(data: SearchData, width = 100): string {
     if (r.title) lines.push(`  ${r.title}`);
     // Two lines of the terminal at most.
     if (r.description) lines.push(`  ${clip(r.description, Math.max(60, (width - 2) * 2))}`);
-    lines.push(`  ahub add ${reference}`);
+    lines.push(`  ${ahub} add ${reference}`);
     if (r.webUrl) lines.push(`  ${r.webUrl}`);
   }
   return [...lines, ...(left.length > 0 ? ['', ...left] : [])].join('\n');
 }
 
+/** What `ahub` answers when it is given nothing to do: three commands to try. `ahub` is what the person types. */
+export function firstSteps(ahub = 'ahub'): string {
+  return `${[
+    t(
+      'ahub finds and installs extensions for AI assistants: Claude Code, Codex, GitHub Copilot, Cursor and {0} more.',
+      [SUPPORTED_TARGETS.length - 4],
+    ),
+    '',
+    t('Look for an extension:'),
+    `  ${ahub} search contract review`,
+    t('See the ready-made packs, one per profession:'),
+    `  ${ahub} packs`,
+    t('Install one. You see everything that will be written, and nothing is written before you say yes:'),
+    `  ${ahub} add pdf@agenteca --tool claude`,
+    '',
+    t('Every command: {0}', [`${ahub} --help`]),
+    ...(ahub === 'ahub' ? [] : [t('To type just "ahub": {0}', ['npm install -g @agenteca/cli'])]),
+    t('The catalog: {0}', ['https://agenteca.org']),
+  ].join('\n')}\n`;
+}
+
 /** The packs, or the packages of the one asked for. */
-export function packs(data: PacksData, width = 100): string {
+export function packs(data: PacksData, width = 100, ahub = 'ahub'): string {
   const left = limits(data.limits);
   if (data.packs.length === 0) return [t('No pack in the registries.'), ...left].join('\n');
   const lines: string[] = [];
@@ -386,7 +407,7 @@ export function packs(data: PacksData, width = 100): string {
     if (p.description) lines.push(`  ${clip(p.description, Math.max(60, (width - 2) * 2))}`);
     for (const x of p.packages ?? [])
       lines.push(`  - ${x.title ? `${x.title} (${x.name})` : x.name}${x.version ? `  ${x.version}` : ''}`);
-    if (p.count > 0 || !p.offered) lines.push(`  ahub add pack:${p.name}`);
+    if (p.count > 0 || !p.offered) lines.push(`  ${ahub} add pack:${p.name}`);
     if (p.offered) {
       lines.push(`  ${t('To add to it, or to choose:')}`);
       for (const x of p.offered)
@@ -398,7 +419,7 @@ export function packs(data: PacksData, width = 100): string {
           }`,
         );
       const names = [...(p.packages ?? []), p.offered[0]!].map((x) => x.name).join(',');
-      lines.push(`  ahub add pack:${p.name} --only ${names}`);
+      lines.push(`  ${ahub} add pack:${p.name} --only ${names}`);
     }
     if (p.webUrl) lines.push(`  ${p.webUrl}`);
   }

@@ -5,6 +5,8 @@ This project follows [Semantic Versioning](https://semver.org/) and the
 
 ## [Unreleased]
 
+## [0.14.1] - 2026-12-30
+
 ### Added
 
 - `ahub` with no command shows three commands to try. It showed nothing at all.

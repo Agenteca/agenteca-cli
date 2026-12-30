@@ -73,6 +73,7 @@ import {
   TARGET_LABELS,
   type Target,
   toSarif,
+  type PackageSummary,
 } from '@agenteca/core';
 import { Command, CommanderError, Option } from 'commander';
 import { existsSync } from 'node:fs';
@@ -255,6 +256,12 @@ function nothingToChange(ctx: ProjectContext, targets: Target[], dryRun: boolean
   };
 }
 
+/** What starts by itself in a package, apart from what is never installed. */
+const automations = ({ hooks }: Pick<PackageSummary, 'hooks'>) => ({
+  hooks: hooks.filter((h) => h.notInstalled !== 'all').map((h) => h.name),
+  hooksNotInstalled: hooks.filter((h) => h.notInstalled === 'all').map((h) => h.name),
+});
+
 function toChangeData(p: PreparedInstall, dryRun: boolean): ChangeData {
   return {
     applied: false,
@@ -270,9 +277,10 @@ function toChangeData(p: PreparedInstall, dryRun: boolean): ChangeData {
         contents: {
           skills: summary.skills.map((s) => s.name),
           agents: summary.agents,
+          workflows: summary.workflows,
           commands: summary.commands,
           instructions: summary.instructions,
-          hooks: summary.hooks.map((h) => h.name),
+          ...automations(summary),
           mcpServers: summary.mcpServers.map((m) => m.name),
           scripts: summary.scripts,
         },
@@ -1418,9 +1426,10 @@ export async function run(argv: string[], terminal: IO): Promise<number> {
           contents: {
             skills: s.skills.map((x) => x.name),
             agents: s.agents,
+            workflows: s.workflows,
             commands: s.commands,
             instructions: s.instructions,
-            hooks: s.hooks.map((h) => h.name),
+            ...automations(s),
             mcpServers: s.mcpServers.map((m) => m.name),
             scripts: s.scripts,
           },

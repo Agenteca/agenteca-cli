@@ -447,7 +447,9 @@ export function info(data: InfoData): string {
   section(t('Agents'), c.agents);
   section(t('Commands'), c.commands);
   section(t('Instructions'), c.instructions);
+  section(t('Workflows (Claude Code only)'), c.workflows ?? []);
   section(t('Hooks'), c.hooks);
+  section(t('Hooks that are not installed'), c.hooksNotInstalled ?? []);
   section(t('Scripts'), c.scripts ?? []);
   for (const m of data.mcpServers)
     lines.push(

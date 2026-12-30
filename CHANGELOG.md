@@ -5,6 +5,20 @@ This project follows [Semantic Versioning](https://semver.org/) and the
 
 ## [Unreleased]
 
+### Added
+
+- Workflows of a plugin are installed for Claude Code, and `ahub info` lists them.
+- The plan says in plain words what will not be installed: the hooks that start a script of the package, and the workflows for the other tools. `ahub info` lists those hooks apart.
+- Contract 1.12: `contents.workflows` and `contents.hooksNotInstalled` in `info`; the notice `PARTS_NOT_INSTALLED_NOTICE`.
+
+### Changed
+
+- `contents.hooks`, in `info`, no longer has the hooks that are never installed.
+
+### Fixed
+
+- A plugin that calls its own skills, agents or commands by its name (`<plugin>:<name>`) finds them once installed.
+
 ## [0.14.1] - 2026-12-30
 
 ### Added

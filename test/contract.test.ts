@@ -29,7 +29,7 @@ describe('contrat JSON de ahub', () => {
       command: 'version',
       ok: true,
       error: null,
-      data: { schemaVersion: '1.11', version: ownVersion, coreVersion: AHUB_VERSION },
+      data: { schemaVersion: '1.12', version: ownVersion, coreVersion: AHUB_VERSION },
     });
     const init = await sb.json(['init', '--name', 'mon-projet', '--tool', 'claude,cursor']);
     expect(init.envelope.data).toMatchObject({
@@ -234,6 +234,27 @@ describe('contrat JSON de ahub', () => {
       'Tu relis le code',
     );
     expect(await listTree(sb.cwd)).toEqual([]);
+  });
+
+  it('says what will not be installed, before and during the installation', async () => {
+    const hook = (command: string) => ({ hooks: [{ type: 'command', command }] });
+    const repo = await gitRepo({
+      '.claude-plugin/plugin.json': '{"name":"kit"}',
+      'skills/s/SKILL.md': '---\nname: s\ndescription: S.\n---\n',
+      'hooks/hooks.json': JSON.stringify({ hooks: { Stop: [hook('sh ${CLAUDE_PLUGIN_ROOT}/x.sh')] } }),
+      'workflows/scan.js': "export const meta = { name: 'scan' }\n",
+    });
+    const sb = await sandbox({ 'github.com/acme/kit': repo });
+    const { contents } = (await sb.json<InfoData>(['info', 'acme/kit'])).envelope.data!;
+    expect(contents).toMatchObject({ hooks: [], hooksNotInstalled: ['hooks'], workflows: ['scan'] });
+    expect((await sb.text(['info', 'acme/kit'])).out).toContain('Hooks that are not installed: hooks');
+    const plan = await sb.json<ChangeData>(['add', 'acme/kit', '--tool', 'claude,cursor', '--dry-run']);
+    expect(plan.envelope.data!.files.map((f) => f.path)).toContain('.claude/workflows/kit-scan.js');
+    const said = plan.envelope.warnings.filter((w) => w.code === 'PARTS_NOT_INSTALLED_NOTICE');
+    expect(said.map((w) => w.message)).toEqual([
+      'kit: its automations (what it does by itself) are not installed for Claude Code, Cursor.',
+      'kit: its workflows (several agents that work in turn) only exist in Claude Code; not installed for Cursor.',
+    ]);
   });
 
   it('scan: JSON, SARIF and exit code', async () => {

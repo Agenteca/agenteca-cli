@@ -4,7 +4,7 @@
  * by the client used in the extensions.
  */
 
-export const SCHEMA_VERSION = '1.11';
+export const SCHEMA_VERSION = '1.12';
 
 export type ErrorCode =
   | 'USAGE'
@@ -102,7 +102,12 @@ export interface PackageContents {
   agents: string[];
   commands: string[];
   instructions: string[];
+  /** Those that are installed, at least in part. */
   hooks: string[];
+  /** Hooks that are never installed: they start a script of the package by themselves (contract 1.12). */
+  hooksNotInstalled?: string[];
+  /** Workflows, for Claude Code only (contract 1.12). */
+  workflows?: string[];
   mcpServers: string[];
   /** Scripts among the files, by path: the assistant may run them during a task (contract 1.3). */
   scripts?: string[];

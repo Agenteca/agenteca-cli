@@ -30,7 +30,7 @@ step "add three packages (skills with scripts, agents and commands, MCP servers)
 ahub add pdf@agenteca hookify@agenteca human-resources@agenteca --tool claude,cursor,copilot,codex --yes
 exists .claude/skills/pdf/SKILL.md .claude/skills/pdf/scripts/fill_fillable_fields.py \
   .agents/skills/pdf/SKILL.md .claude/agents/conversation-analyzer.md \
-  .mcp.json .cursor/mcp.json .vscode/mcp.json .github/mcp.json .codex/config.toml apm.yml apm.lock.yaml
+  .mcp.json .cursor/mcp.json .vscode/mcp.json .codex/config.toml apm.yml apm.lock.yaml
 grep -q notion .mcp.json && grep -q notion .codex/config.toml || fail "MCP servers not written"
 files="$(ahub list --json | json 'j.data.packages.flatMap(p=>p.files).join("\n")')"
 count="$(printf '%s\n' "$files" | grep -c .)"

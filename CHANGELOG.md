@@ -5,6 +5,12 @@ This project follows [Semantic Versioning](https://semver.org/) and the
 
 ## [Unreleased]
 
+## [0.16.1] - 2027-01-01
+
+### Fixed
+
+- GitHub Copilot: the MCP servers of a project are written to `.mcp.json`, no longer to `.github/mcp.json`, which Copilot ignores as soon as the project has a `.mcp.json`, the file of Claude Code: they were installed and never seen. The next `ahub install` or `ahub update` of a project moves them.
+
 ## [0.16.0] - 2026-12-31
 
 ### Added

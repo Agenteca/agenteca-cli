@@ -6,7 +6,7 @@
 
 The package format is **OpenAPM** (`apm.yml`, `apm.lock.yaml`): a project managed by `ahub` stays readable by the `apm` tool, and the other way round.
 
-> Status: 0.15.1. The official catalog, [agenteca.org](https://agenteca.org), is searched with no setup.
+> Status: 0.16.0. The official catalog, [agenteca.org](https://agenteca.org), is searched with no setup.
 
 It needs Node.js 22 or later, and Git.
 

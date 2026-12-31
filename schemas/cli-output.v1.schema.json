@@ -1400,6 +1400,14 @@
             "skipped"
           ],
           "additionalProperties": true
+        },
+        "examples": {
+          "type": "array",
+          "description": "After add: up to three things to ask the assistant, in the language of ahub, from the catalog of the packages just installed (1.13).",
+          "items": {
+            "type": "string"
+          },
+          "maxItems": 3
         }
       },
       "required": [

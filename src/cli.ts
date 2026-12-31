@@ -232,7 +232,11 @@ interface ChangeOpts extends CommonOpts {
 }
 
 /** What a command asks to change; `notices` are remarks to show with the plan. */
-type ChangeRequest = InstallRequest & { notices?: Warning[] };
+type ChangeRequest = InstallRequest & {
+  notices?: Warning[];
+  /** What the catalogs say one can ask each package, by its identity. */
+  examples?: Map<string, string>;
+};
 
 /** The plan of a command that has nothing to do. */
 function nothingToChange(ctx: ProjectContext, targets: Target[], dryRun: boolean): ChangeData {
@@ -621,6 +625,8 @@ export async function run(argv: string[], terminal: IO): Promise<number> {
     apiUrl?: string;
     version?: string;
     title?: string;
+    /** Something to ask it, when the catalog gives one. */
+    example?: string;
     /** The catalog's description, when it is translated into the language of ahub. */
     translated?: { description: string; language: string };
   }> => {
@@ -722,6 +728,7 @@ export async function run(argv: string[], terminal: IO): Promise<number> {
       ...(entry.apiUrl ? { apiUrl: entry.apiUrl } : {}),
       ...(entry.version ? { version: entry.version } : {}),
       ...(entry.title ? { title: entry.title } : {}),
+      ...(entry.example ? { example: entry.example } : {}),
       ...(entry.description && entry.descriptionLanguage
         ? { translated: { description: entry.description, language: entry.descriptionLanguage } }
         : {}),
@@ -897,7 +904,7 @@ export async function run(argv: string[], terminal: IO): Promise<number> {
   ): Promise<Outcome<ChangeData>> => {
     // Taking something off asks nobody.
     const spaces = await withSpaces(ctx, command === 'remove' ? 'none' : 'known');
-    const { notices = [], ...req } = await build(ctx);
+    const { notices = [], examples, ...req } = await build(ctx);
     if (req.give?.length === 0)
       return {
         data: nothingToChange(ctx, [], opts.dryRun === true),
@@ -1001,6 +1008,11 @@ export async function run(argv: string[], terminal: IO): Promise<number> {
     });
     data.applied = true;
     data.result = { written: result.written, removed: result.removed, skipped: result.skipped };
+    const asks = prepared.packages.flatMap((p) =>
+      p.change === 'unchanged' ? [] : (examples?.get(p.identity) ?? []),
+    );
+    // Three are enough to begin with, even after a pack.
+    if (asks.length > 0) data.examples = asks.slice(0, 3);
     warnings.push(
       ...(command === 'remove'
         ? await countRemovals(ctx, prepared.removedByName)
@@ -1147,6 +1159,7 @@ export async function run(argv: string[], terminal: IO): Promise<number> {
     change('add', withTool(opts), async (ctx) => {
       const add: DepRef[] = [];
       const notices: Warning[] = [];
+      const examples = new Map<string, string>();
       const only = opts.only ? new Set(listOf(opts.only)) : undefined;
       if (only && !pkgs.some((p) => PACK_ARG.test(p)))
         throw new AhubError('USAGE', t('--only goes with a pack: ahub add pack:<name> --only <packages>'));
@@ -1154,7 +1167,8 @@ export async function run(argv: string[], terminal: IO): Promise<number> {
       for (const p of pkgs) {
         const pack = PACK_ARG.exec(p);
         if (!pack) {
-          const ref = await resolvePackageArg(p, ctx);
+          const { ref, example } = await resolveCatalogArg(p, ctx);
+          if (example) examples.set(depIdentity(ref), example);
           add.push(opts.connections === false ? { ...ref, connections: false } : ref);
           continue;
         }
@@ -1183,6 +1197,7 @@ export async function run(argv: string[], terminal: IO): Promise<number> {
           );
         for (const e of chosen) {
           const ref = parseDepString(e.source);
+          if (e.example) examples.set(depIdentity(ref), e.example);
           // A package that is there with its online services keeps them.
           const own = known.find((d) => depIdentity(d) === depIdentity(ref));
           const without =
@@ -1192,7 +1207,7 @@ export async function run(argv: string[], terminal: IO): Promise<number> {
         }
       }
       if (only?.size) throw new AhubError('NOT_FOUND', t('not in the pack: {0}', [[...only].join(', ')]));
-      return { add, notices, initName: ctx.scope === 'user' ? 'global' : path.basename(ctx.root) };
+      return { add, notices, examples, initName: ctx.scope === 'user' ? 'global' : path.basename(ctx.root) };
     }),
   );
 

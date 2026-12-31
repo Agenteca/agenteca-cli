@@ -4,7 +4,7 @@
  * by the client used in the extensions.
  */
 
-export const SCHEMA_VERSION = '1.12';
+export const SCHEMA_VERSION = '1.13';
 
 export type ErrorCode =
   | 'USAGE'
@@ -229,6 +229,11 @@ export interface ChangeData {
   scan: ScanData;
   conflicts: ConflictData[];
   result?: { written: string[]; removed: string[]; skipped: string[] };
+  /**
+   * After `add`: up to three things to ask the assistant, in the language of ahub, from the catalog
+   * of the packages just installed (contract 1.13).
+   */
+  examples?: string[];
 }
 
 export interface InitData {

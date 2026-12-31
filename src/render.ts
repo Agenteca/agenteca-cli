@@ -15,7 +15,7 @@ import type {
   SpaceLimitData,
   Warning,
 } from './types.js';
-import { SUPPORTED_TARGETS } from '@agenteca/core';
+import { SUPPORTED_TARGETS, TARGET_LABELS } from '@agenteca/core';
 import { t } from './i18n.js';
 
 /** Text rendering, for humans. The stable contract is the --json output, not this text. */
@@ -254,7 +254,16 @@ export function applied(data: ChangeData): string {
   const r = data.result!;
   const parts = [t('{0} file(s) written', [r.written.length]), t('{0} removed', [r.removed.length])];
   if (r.skipped.length > 0) parts.push(t('{0} left untouched', [r.skipped.length]));
-  return t('Done: {0}.', [parts.join(', ')]);
+  const done = t('Done: {0}.', [parts.join(', ')]);
+  if (!data.examples?.length) return done;
+  const tools = data.appliesTo ?? data.targets;
+  // Most assistants look at their extensions when a conversation starts.
+  const who = tools.length === 1 ? TARGET_LABELS[tools[0]!] : t('your assistant');
+  const how =
+    data.scope === 'project'
+      ? t('To try it, start a new conversation with {0} in this folder and ask, for example:', [who])
+      : t('To try it, start a new conversation with {0} and ask, for example:', [who]);
+  return [done, '', how, ...data.examples.map((e) => `  ${e}`)].join('\n');
 }
 
 export function list(data: ListData): string {

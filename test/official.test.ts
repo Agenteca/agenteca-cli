@@ -64,6 +64,7 @@ beforeAll(async () => {
         name,
         source: `acme/kit/${name}`,
         title: `Title of ${name}`,
+        examples: [`Ask ${name}.`],
         choice,
       });
       res.end(
@@ -103,6 +104,7 @@ beforeAll(async () => {
             descriptionLanguage: fr ? 'fr' : null,
             latestVersion: '1.0.0',
             tools: ['claude'],
+            examples: [fr ? 'Relis mon dernier commit.' : 'Review my last commit.'],
             webUrl: 'https://agenteca.example/packages/1',
             stars: 1234,
             rating: { average: 4.5, count: 12 },
@@ -251,6 +253,35 @@ describe('official catalog', () => {
     expect(enInfo.envelope.data!.descriptionLanguage).toBeUndefined();
   });
 
+  it('ends an installation with something to ask, in the language of ahub', async () => {
+    const repo = await gitRepo(
+      { 'SKILL.md': '---\nname: review\ndescription: Reviews.\n---\nRead.\n' },
+      'v1.0.0',
+    );
+    const mirrors = { 'github.com/acme/code-review': repo };
+    const env = { AHUB_DEFAULT_REGISTRY: url };
+    const sb = await sandbox(mirrors, env);
+    const add = ['add', 'code-review', '--tool', 'claude'];
+    expect((await sb.text([...add, '--dry-run'])).out).not.toContain('Review my last commit.');
+    expect((await sb.text([...add, '--yes'])).out).toContain(
+      'To try it, start a new conversation with Claude Code in this folder and ask, for example:\n  Review my last commit.\n',
+    );
+    // Nothing new was installed: nothing to try.
+    expect((await sb.text([...add, '--yes'])).out).not.toContain('Review my last commit.');
+
+    const fr = await sandbox(mirrors, { ...env, AHUB_LANG: 'fr' });
+    const all = await fr.text(['add', 'code-review', '--global', '--tool', 'claude,cursor', '--yes']);
+    expect(all.out).toContain(
+      'Pour l’essayer, ouvrez une nouvelle conversation avec votre assistant et demandez par exemple :\n  Relis mon dernier commit.\n',
+    );
+    // A package named by its repository: the catalog is not asked about it.
+    const named = await (
+      await sandbox(mirrors, env)
+    ).json<ChangeData>([...['add', 'acme/code-review', '--tool', 'claude', '--yes']]);
+    expect(named.envelope.data!.applied).toBe(true);
+    expect(named.envelope.data!.examples).toBeUndefined();
+  });
+
   it('installs what a pack takes, or what is chosen in it, without the services nobody asked for', async () => {
     const skill = (name: string) => `---\nname: ${name}\ndescription: Do ${name}.\n---\n`;
     const server = (name: string) => ({ type: 'http', url: `https://${name}.example/mcp` });
@@ -292,6 +323,7 @@ describe('official catalog', () => {
       ['meetings', [], ['crm', 'chat']],
       ['crm', ['crm'], []],
     ]);
+    expect(chosen.envelope.data!.examples).toEqual(['Ask meetings.', 'Ask crm.']);
     // Added by itself, a package connects what it brings; the pack does not take that away afterwards.
     const alone = await sb.json<ChangeData>(['add', 'acme/kit/meetings', '--tool', 'claude', '--yes']);
     expect(names(alone)[0]).toEqual(['meetings', ['crm', 'chat'], []]);

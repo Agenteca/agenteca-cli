@@ -5,6 +5,17 @@ This project follows [Semantic Versioning](https://semver.org/) and the
 
 ## [Unreleased]
 
+## [0.16.0] - 2026-12-31
+
+### Added
+
+- `ahub add` ends with something to ask the assistant, in your language: an example that the catalog gives for the extension just installed, up to three for a pack. It comes with the answer that `ahub` already asks the catalog for: nothing more is sent.
+- Contract 1.13: `examples` in the answer of `add`.
+
+### Fixed
+
+- With core 0.14.0: no more false warning about the tools of an agent written for Claude Code, whose list is installed as it is.
+
 ## [0.15.1] - 2026-12-31
 
 ### Security

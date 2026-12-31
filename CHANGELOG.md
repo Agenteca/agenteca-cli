@@ -5,6 +5,8 @@ This project follows [Semantic Versioning](https://semver.org/) and the
 
 ## [Unreleased]
 
+## [0.15.0] - 2026-12-31
+
 ### Added
 
 - Workflows of a plugin are installed for Claude Code, and `ahub info` lists them.

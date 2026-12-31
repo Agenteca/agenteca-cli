@@ -5,6 +5,16 @@ This project follows [Semantic Versioning](https://semver.org/) and the
 
 ## [Unreleased]
 
+## [0.15.1] - 2026-12-31
+
+### Security
+
+- A hook written in two parts, `command` and `args`, is no longer installed without its arguments: `bash` alone runs what the assistant sends it, the words of the person included. The plan shows the whole command. `ahub install` or `ahub update` takes these hooks out of the projects that have them: in the catalog, `mercadopago` and `stripe`.
+
+### Fixed
+
+- Antigravity reads the hooks that are installed for it: it skipped the whole file when one of them ran at the start or at the end of a session.
+
 ## [0.15.0] - 2026-12-31
 
 ### Added

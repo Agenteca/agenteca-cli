@@ -1,0 +1,73 @@
+name: The whole catalog
+# Installs, checks and removes every extension of agenteca.org with the ahub of this branch, in a
+# project and for the whole computer, then tries every pack. Started by hand before each release.
+on:
+  workflow_dispatch:
+  push:
+    branches: [catalog-trial]
+permissions:
+  contents: read
+env:
+  DO_NOT_TRACK: '1'
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          repository: ${{ github.repository_owner }}/agenteca-core
+          path: agenteca-core
+          persist-credentials: false
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          path: agenteca-cli
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 22
+      - run: |
+          echo '{"private": true, "workspaces": ["agenteca-core", "agenteca-cli"]}' > package.json
+          npm install --no-audit --no-fund
+          npm run build -w agenteca-core
+          npm run build -w agenteca-cli
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: ahub
+          path: |
+            agenteca-cli/bundle/ahub.cjs
+            agenteca-cli/scripts/*-trial.mjs
+          retention-days: 1
+  extensions:
+    needs: build
+    name: ${{ matrix.scope == '--global' && 'computer' || 'project' }} ${{ matrix.part }}
+    strategy:
+      fail-fast: false
+      matrix:
+        scope: ['', '--global']
+        part: [1/9, 2/9, 3/9, 4/9, 5/9, 6/9, 7/9, 8/9, 9/9]
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 22
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: ahub
+      - run: node scripts/catalog-trial.mjs $SCOPE --shard "$PART"
+        env:
+          SCOPE: ${{ matrix.scope }}
+          PART: ${{ matrix.part }}
+          TRIAL_DIR: ${{ runner.temp }}/trial
+  packs:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 22
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: ahub
+      - run: node scripts/packs-trial.mjs

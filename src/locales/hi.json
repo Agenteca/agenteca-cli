@@ -241,7 +241,7 @@
   "stable JSON output (contract schemas/cli-output.v1.schema.json)": "स्थिर JSON आउटपुट (अनुबंध schemas/cli-output.v1.schema.json)",
   "target format": "लक्ष्य प्रारूप",
   "target tools to declare in the manifest": "मैनिफ़ेस्ट में घोषित किए जाने वाले लक्ष्य टूल",
-  "target tools, comma-separated: {0}, all": "लक्ष्य टूल, अल्पविराम से अलग: {0}, all",
+  "target tools, comma-separated: {0}, all; agent-skills: any other assistant that reads .agents/skills ({1}…)": "लक्ष्य टूल, अल्पविराम से अलग: {0}, all; agent-skills: .agents/skills पढ़ने वाला कोई दूसरा असिस्टेंट ({1}…)",
   "the account you are signed in with is not in a private space \"{0}\"": "जिस खाते से आपने साइन इन किया है वह \"{0}\" नाम के निजी स्पेस में नहीं है",
   "the address of the server has to begin with https://: {0}": "सर्वर का पता https:// से शुरू होना चाहिए: {0}",
   "the code expired: run \"ahub login\" again": "कोड की अवधि समाप्त: \"ahub login\" फिर से चलाएँ",

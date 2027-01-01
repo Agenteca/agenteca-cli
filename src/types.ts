@@ -4,7 +4,7 @@
  * by the client used in the extensions.
  */
 
-export const SCHEMA_VERSION = '1.13';
+export const SCHEMA_VERSION = '1.14';
 
 export type ErrorCode =
   | 'USAGE'
@@ -79,7 +79,9 @@ export type Tool =
   | 'qoder'
   | 'qwen'
   | 'trae'
-  | 'zcode';
+  | 'zcode'
+  /** Any other assistant that reads `.agents/skills` (contract 1.14). */
+  | 'agent-skills';
 export type Severity = 'critical' | 'warning' | 'info';
 
 export interface FindingData {

@@ -34,7 +34,7 @@ describe('human output', () => {
   });
 
   it('names the tools of a search result, or says it suits them all', async () => {
-    const { SUPPORTED_TARGETS } = await import('@agenteca/core');
+    const { NAMED_TARGETS, SUPPORTED_TARGETS } = await import('@agenteca/core');
     const result = (tools: string[]) =>
       search({
         query: '',
@@ -42,7 +42,9 @@ describe('human output', () => {
         failures: [],
       } as unknown as Parameters<typeof search>[0]).split('\n')[0];
     expect(result(['claude', 'cursor'])).toBe('x@agenteca  [claude, cursor]');
-    expect(result([...SUPPORTED_TARGETS])).toBe(`x@agenteca  [all ${SUPPORTED_TARGETS.length} tools]`);
+    expect(result([...SUPPORTED_TARGETS])).toBe('x@agenteca  [all 16 tools]');
+    // A server that does not know the other assistants yet says the same of the named ones.
+    expect(result([...NAMED_TARGETS])).toBe('x@agenteca  [all 16 tools]');
   });
 });
 
@@ -59,6 +61,22 @@ describe('warnings', () => {
       'Warning [HOOK_SCRIPT_BUNDLE_UNSUPPORTED] hook "hooks" → claude, cursor: hook skipped',
       'Note: counts are sent',
       '1 remark(s) for the authors of these extensions, about how their files are written: shown with --verbose.',
+    ]);
+  });
+
+  it('says once, in plain words, what an assistant does not get', () => {
+    const service = (tool: string) => ({
+      code: 'MCP_TARGET_UNSUPPORTED',
+      message: `MCP server "x" → ${tool}: no place for it; not deployed.`,
+    });
+    const notice = { code: 'PARTS_NOT_INSTALLED_NOTICE', message: 'x: its services are not set up' };
+    const said = (list: Parameters<typeof warnings>[0], verbose?: boolean) =>
+      warnings(list, verbose).split('\n').filter(Boolean);
+    expect(said([service('agent-skills'), notice])).toEqual(['Note: x: its services are not set up']);
+    expect(said([service('agent-skills'), notice], true)).toHaveLength(2);
+    // Without the notice, nothing is lost, and the tools are still put together.
+    expect(said([service('deepseek'), service('agent-skills')])).toEqual([
+      'Warning [MCP_TARGET_UNSUPPORTED] MCP server "x" → deepseek, agent-skills: no place for it; not deployed.',
     ]);
   });
 

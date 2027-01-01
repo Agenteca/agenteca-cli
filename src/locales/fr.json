@@ -241,7 +241,7 @@
   "stable JSON output (contract schemas/cli-output.v1.schema.json)": "sortie JSON stable (contrat schemas/cli-output.v1.schema.json)",
   "target format": "format cible",
   "target tools to declare in the manifest": "outils cibles à déclarer dans le manifeste",
-  "target tools, comma-separated: {0}, all": "outils cibles, séparés par des virgules : {0}, all",
+  "target tools, comma-separated: {0}, all; agent-skills: any other assistant that reads .agents/skills ({1}…)": "outils cibles, séparés par des virgules : {0}, all ; agent-skills : tout autre assistant qui lit .agents/skills ({1}…)",
   "the account you are signed in with is not in a private space \"{0}\"": "le compte avec lequel vous êtes connecté n’est pas dans un espace privé « {0} »",
   "the address of the server has to begin with https://: {0}": "l’adresse du serveur doit commencer par https:// : {0}",
   "the code expired: run \"ahub login\" again": "le code a expiré : relancez « ahub login »",

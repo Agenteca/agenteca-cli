@@ -15,7 +15,7 @@ import type {
   SpaceLimitData,
   Warning,
 } from './types.js';
-import { SUPPORTED_TARGETS, TARGET_LABELS } from '@agenteca/core';
+import { NAMED_TARGETS, TARGET_LABELS } from '@agenteca/core';
 import { t } from './i18n.js';
 
 /** Text rendering, for humans. The stable contract is the --json output, not this text. */
@@ -84,6 +84,9 @@ const AUTHOR_NOTES = new Set([
   'VERSION_NOT_SEMVER',
 ]);
 
+/** What `PARTS_NOT_INSTALLED_NOTICE` says for the whole package, in plain words. */
+const SAID_PLAINLY = new Set(['HOOK_TARGET_UNSUPPORTED', 'MCP_TARGET_UNSUPPORTED']);
+
 export function warnings(list: Warning[], verbose = false): string {
   const line = (w: Warning) =>
     // Notices inform, they do not warn.
@@ -91,12 +94,13 @@ export function warnings(list: Warning[], verbose = false): string {
       ? t('Note: {0}\n', [w.message])
       : t('Warning [{0}] {1}\n', [w.code, w.message]);
   if (verbose) return list.map(line).join('');
+  const plainly = list.some((w) => w.code === 'PARTS_NOT_INSTALLED_NOTICE');
   const notes = list.filter((w) => AUTHOR_NOTES.has(w.code));
   // The same remark for several tools ("… → claude: …", "… → cursor: …") is said once, with the tools.
   const merged = new Map<string, Warning & { tools: string[] }>();
   for (const w of list) {
-    if (AUTHOR_NOTES.has(w.code)) continue;
-    const m = / → ([a-z]+):/.exec(w.message);
+    if (AUTHOR_NOTES.has(w.code) || (plainly && SAID_PLAINLY.has(w.code))) continue;
+    const m = / → ([a-z-]+):/.exec(w.message);
     const key = `${w.code}\u0000${m ? w.message.replace(m[0], ' → {tools}:') : w.message}`;
     const seen = merged.get(key);
     if (seen && m) seen.tools.push(m[1]!);
@@ -105,7 +109,7 @@ export function warnings(list: Warning[], verbose = false): string {
   const out = [...merged.values()].map((w) =>
     line(
       w.tools.length > 1
-        ? { ...w, message: w.message.replace(/ → [a-z]+:/, ` → ${w.tools.join(', ')}:`) }
+        ? { ...w, message: w.message.replace(/ → [a-z-]+:/, ` → ${w.tools.join(', ')}:`) }
         : w,
     ),
   );
@@ -259,7 +263,8 @@ export function applied(data: ChangeData): string {
   if (!data.examples?.length) return done;
   const tools = data.appliesTo ?? data.targets;
   // Most assistants look at their extensions when a conversation starts.
-  const who = tools.length === 1 ? TARGET_LABELS[tools[0]!] : t('your assistant');
+  const who =
+    tools.length === 1 && tools[0] !== 'agent-skills' ? TARGET_LABELS[tools[0]!] : t('your assistant');
   const how =
     data.scope === 'project'
       ? t('To try it, start a new conversation with {0} in this folder and ask, for example:', [who])
@@ -370,8 +375,8 @@ export function search(data: SearchData, width = 100, ahub = 'ahub'): string {
     // Most catalog packages suit every tool: their 16 names would fill the line.
     const tools = !r.tools?.length
       ? ''
-      : SUPPORTED_TARGETS.every((x) => r.tools!.includes(x))
-        ? `  [${t('all {0} tools', [SUPPORTED_TARGETS.length])}]`
+      : NAMED_TARGETS.every((x) => r.tools!.includes(x))
+        ? `  [${t('all {0} tools', [NAMED_TARGETS.length])}]`
         : `  [${r.tools.join(', ')}]`;
     const reference = r.reference ?? `${r.name}@${r.registry}`;
     const name = r.space ? `${r.name}  (${r.space.name})` : reference;
@@ -390,7 +395,7 @@ export function firstSteps(ahub = 'ahub'): string {
   return `${[
     t(
       'ahub finds and installs extensions for AI assistants: Claude Code, Codex, GitHub Copilot, Cursor and {0} more.',
-      [SUPPORTED_TARGETS.length - 4],
+      [NAMED_TARGETS.length - 4],
     ),
     '',
     t('Look for an extension:'),

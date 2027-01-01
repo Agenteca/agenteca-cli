@@ -241,7 +241,7 @@
   "stable JSON output (contract schemas/cli-output.v1.schema.json)": "稳定的 JSON 输出（契约 schemas/cli-output.v1.schema.json）",
   "target format": "目标格式",
   "target tools to declare in the manifest": "要在清单中声明的目标工具",
-  "target tools, comma-separated: {0}, all": "目标工具，以逗号分隔：{0}, all",
+  "target tools, comma-separated: {0}, all; agent-skills: any other assistant that reads .agents/skills ({1}…)": "目标工具，以逗号分隔：{0}, all；agent-skills：其他会读取 .agents/skills 的助手（{1}……）",
   "the account you are signed in with is not in a private space \"{0}\"": "您当前登录的帐户不在私有空间“{0}”中",
   "the address of the server has to begin with https://: {0}": "服务器地址必须以 https:// 开头：{0}",
   "the code expired: run \"ahub login\" again": "代码已过期：请重新运行“ahub login”",

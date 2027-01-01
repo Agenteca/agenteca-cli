@@ -69,6 +69,8 @@ import {
   defaultCacheDir,
   type SpaceLimit,
   spaceRef,
+  NAMED_TARGETS,
+  OTHER_ASSISTANTS,
   SUPPORTED_TARGETS,
   TARGET_LABELS,
   type Target,
@@ -199,7 +201,8 @@ function parseTools(value: string | undefined): Target[] | undefined {
     .split(',')
     .map((s) => s.trim())
     .filter(Boolean)) {
-    const name = raw === 'vscode' ? 'copilot' : raw;
+    // An assistant without files of its own here is named like the others: it reads the shared folder.
+    const name = raw === 'vscode' ? 'copilot' : Object.hasOwn(OTHER_ASSISTANTS, raw) ? 'agent-skills' : raw;
     if (name === 'all') return [...SUPPORTED_TARGETS];
     if (!(SUPPORTED_TARGETS as readonly string[]).includes(name)) {
       throw new AhubError(
@@ -1028,7 +1031,7 @@ export async function run(argv: string[], terminal: IO): Promise<number> {
   const program = new Command('ahub')
     .description(
       t('Catalog and manager of AI agents for coding assistants: {0}', [
-        Object.values(TARGET_LABELS).join(', '),
+        NAMED_TARGETS.map((x) => TARGET_LABELS[x]).join(', '),
       ]),
     )
     .version(CLI_VERSION, '-V, --version', t('show the version'))
@@ -1060,7 +1063,10 @@ export async function run(argv: string[], terminal: IO): Promise<number> {
       .addOption(
         new Option(
           '--tool <liste>',
-          t('target tools, comma-separated: {0}, all', [SUPPORTED_TARGETS.join(', ')]),
+          t(
+            'target tools, comma-separated: {0}, all; agent-skills: any other assistant that reads .agents/skills ({1}…)',
+            [NAMED_TARGETS.join(', '), Object.keys(OTHER_ASSISTANTS).join(', ')],
+          ),
         ),
       )
       .addOption(new Option('--target <liste>', t('alias of --tool')).hideHelp())

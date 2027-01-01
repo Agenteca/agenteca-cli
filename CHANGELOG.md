@@ -5,6 +5,17 @@ This project follows [Semantic Versioning](https://semver.org/) and the
 
 ## [Unreleased]
 
+## [0.18.0] - 2027-01-01
+
+### Added
+
+- `--tool agent-skills`: any assistant without files of its own here that reads the shared folder `.agents/skills`, as about fifty of them do. Its name works too: `--tool windsurf`, `kiro`, `zed`, `cline`, `goose`, `roo`, `kilo`, `warp`, `openhands`, `augment`, `droid`, `crush`, `pi` or `command-code`. Skills are installed as they are, agents and commands as skills; what each assistant keeps in a place of its own (instructions, hooks, MCP servers) is not, and it is said. With no other assistant around, a project that has `.kiro`, `.windsurf`… is recognized by itself.
+- Contract 1.14: `agent-skills` among the tools.
+
+### Changed
+
+- The automations and the services that an assistant does not get are said once, in the plain sentence that names them, without the technical warnings next to it. `--verbose` still shows these.
+
 ## [0.17.0] - 2027-01-01
 
 ### Added

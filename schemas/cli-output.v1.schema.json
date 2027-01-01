@@ -1043,7 +1043,8 @@
               "qoder",
               "qwen",
               "trae",
-              "zcode"
+              "zcode",
+              "agent-skills"
             ]
           }
         },
@@ -1110,7 +1111,8 @@
               "qoder",
               "qwen",
               "trae",
-              "zcode"
+              "zcode",
+              "agent-skills"
             ]
           }
         },
@@ -1134,7 +1136,8 @@
               "qoder",
               "qwen",
               "trae",
-              "zcode"
+              "zcode",
+              "agent-skills"
             ]
           }
         },
@@ -1200,7 +1203,8 @@
                     "qoder",
                     "qwen",
                     "trae",
-                    "zcode"
+                    "zcode",
+                    "agent-skills"
                   ]
                 }
               }
@@ -1311,7 +1315,8 @@
                   "qoder",
                   "qwen",
                   "trae",
-                  "zcode"
+                  "zcode",
+                  "agent-skills"
                 ]
               },
               "name": {
@@ -2657,7 +2662,8 @@
               "qoder",
               "qwen",
               "trae",
-              "zcode"
+              "zcode",
+              "agent-skills"
             ]
           }
         },
@@ -2691,7 +2697,8 @@
                     "qoder",
                     "qwen",
                     "trae",
-                    "zcode"
+                    "zcode",
+                    "agent-skills"
                   ]
                 }
               },
@@ -2722,7 +2729,8 @@
                           "qoder",
                           "qwen",
                           "trae",
-                          "zcode"
+                          "zcode",
+                          "agent-skills"
                         ]
                       }
                     },

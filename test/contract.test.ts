@@ -29,7 +29,7 @@ describe('contrat JSON de ahub', () => {
       command: 'version',
       ok: true,
       error: null,
-      data: { schemaVersion: '1.13', version: ownVersion, coreVersion: AHUB_VERSION },
+      data: { schemaVersion: '1.14', version: ownVersion, coreVersion: AHUB_VERSION },
     });
     const init = await sb.json(['init', '--name', 'mon-projet', '--tool', 'claude,cursor']);
     expect(init.envelope.data).toMatchObject({
@@ -494,6 +494,23 @@ describe('mode texte', () => {
     expect(help.code).toBe(0);
     expect(help.out).toContain('Catalog and manager');
     expect(help.out).toContain('registry');
+  });
+});
+
+describe('an assistant without files of its own here', () => {
+  it('is named like the others, and gets the skills in the shared folder', async () => {
+    const sb = await sandbox({ [ID]: await gitRepo(demoPackage('1.0.0'), 'v1.0.0') });
+    const done = await sb.json<ChangeData>(['add', 'acme/demo-pack', '--tool', 'windsurf,zed', '--yes']);
+    expect(done.code).toBe(0);
+    expect(done.envelope.data!.targets).toEqual(['agent-skills']);
+    expect(existsSync(path.join(sb.cwd, '.agents/skills/hello-skill/SKILL.md'))).toBe(true);
+    expect(existsSync(path.join(sb.cwd, '.mcp.json'))).toBe(false);
+    const help = await sb.text(['add', '--help']);
+    expect(help.out.replace(/\s+/g, ' ')).toContain(
+      'agent-skills: any other assistant that reads .agents/skills',
+    );
+    const unknown = await sb.json(['add', 'acme/demo-pack', '--tool', 'constructor']);
+    expect(unknown.envelope.error?.code).toBe('USAGE');
   });
 });
 

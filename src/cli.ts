@@ -272,7 +272,13 @@ const automations = ({ hooks }: Pick<PackageSummary, 'hooks'>) => ({
   hooksNotInstalled: hooks.filter((h) => h.notInstalled === 'all').map((h) => h.name),
 });
 
-function toChangeData(p: PreparedInstall, dryRun: boolean): ChangeData {
+/** `agreed`: the edited files that the user lets go. They are in the plan like the others, and no longer in its way. */
+function toChangeData(
+  p: PreparedInstall,
+  dryRun: boolean,
+  agreed: ReadonlySet<string> | 'all' = new Set(),
+): ChangeData {
+  const free = (path: string): boolean => agreed === 'all' || agreed.has(path);
   return {
     applied: false,
     dryRun,
@@ -300,12 +306,16 @@ function toChangeData(p: PreparedInstall, dryRun: boolean): ChangeData {
     removedNames: p.removedNames,
     files: p.plan.files.map((f) => ({
       path: f.path,
-      action: f.action,
-      ...(f.reason ? { reason: f.reason } : {}),
+      ...(f.action === 'conflict' && free(f.path)
+        ? { action: 'update' as const }
+        : { action: f.action, ...(f.reason ? { reason: f.reason } : {}) }),
       primitive: f.primitive,
       targets: f.targets,
     })),
-    removals: p.plan.removals.map((r) => ({ path: r.path, action: r.action })),
+    removals: p.plan.removals.map((r) => ({
+      path: r.path,
+      action: r.action === 'conflict' && free(r.path) ? ('remove' as const) : r.action,
+    })),
     configFiles: p.plan.merges.map((m) => ({
       path: m.path,
       kind: m.kind,
@@ -315,7 +325,7 @@ function toChangeData(p: PreparedInstall, dryRun: boolean): ChangeData {
     })),
     executables: p.executables,
     scan: { blocked: p.blocked, summary: summarizeFindings(p.findings), findings: p.findings },
-    conflicts: p.plan.conflicts,
+    conflicts: p.plan.conflicts.filter((c) => c.reason === 'merge' || !free(c.path)),
   };
 }
 
@@ -921,7 +931,11 @@ export async function run(argv: string[], terminal: IO): Promise<number> {
     if (tools) req.targets = tools;
     if (opts.legacySkillPaths) req.legacySkillPaths = true;
     const prepared = await prepareInstall(ctx, req);
-    const data = toChangeData(prepared, opts.dryRun === true);
+    const data = toChangeData(
+      prepared,
+      opts.dryRun === true,
+      opts.force ? 'all' : new Set(opts.overwrite ?? []),
+    );
     const warnings: Warning[] = [
       ...spaceWarnings(spaces),
       ...notices,

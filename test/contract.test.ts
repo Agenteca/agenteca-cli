@@ -178,9 +178,24 @@ describe('contrat JSON de ahub', () => {
     ]);
     expect(await readFile(agent, 'utf8')).toBe('ma version\n');
 
-    const ok = await sb.json<ChangeData>(['update', '--yes', '--overwrite', '.claude/agents/reviewer.md']);
+    // The plan that takes the agreement into account: nothing stands in its way any more, and it can be approved.
+    const edited = '.claude/agents/reviewer.md';
+    const plan = (await sb.json<ChangeData>(['update', '--dry-run', '--overwrite', edited])).envelope.data!;
+    expect(plan.conflicts).toEqual([]);
+    expect(plan.files.find((f) => f.path === edited)).toMatchObject({ action: 'update' });
+    const approved = ['--yes', '--expect-plan', plan.planHash];
+    expect((await sb.json<ChangeData>(['update', ...approved])).code).toBe(5);
+
+    const ok = await sb.json<ChangeData>(['update', ...approved, '--overwrite', edited]);
     expect(ok.code).toBe(0);
     expect(await readFile(agent, 'utf8')).toContain('Nouveau');
+
+    await writeFile(agent, 'encore ma version\n');
+    const removal = (await sb.json<ChangeData>(['remove', 'demo-pack', '--dry-run'])).envelope.data!;
+    expect(removal.conflicts).toHaveLength(1);
+    const agreed = await sb.json<ChangeData>(['remove', 'demo-pack', '--dry-run', '--overwrite', edited]);
+    expect(agreed.envelope.data!.conflicts).toEqual([]);
+    expect(agreed.envelope.data!.removals.find((r) => r.path === edited)!.action).toBe('remove');
   });
 
   it('refuses a booby-trapped package (code 3), unless --allow-unsafe', async () => {

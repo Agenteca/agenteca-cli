@@ -14,6 +14,7 @@ This project follows [Semantic Versioning](https://semver.org/) and the
 
 ### Fixed
 
+- A package with a file that you edited by hand could not be updated nor removed from the app or the editors: their button “Overwrite these files” did nothing. The plan (`--dry-run --overwrite <path>`) now takes your agreement into account.
 - Adding, updating or removing one package no longer stops on a file that you edited by hand in another one: that file stays as you left it. Until now, `ahub remove pdf` was refused because of a change in `docx`. A new version that would overwrite your change still asks first, and so does a plain `ahub install`.
 
 ## [0.18.0] - 2027-01-01

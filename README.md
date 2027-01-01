@@ -6,7 +6,7 @@
 
 The package format is **OpenAPM** (`apm.yml`, `apm.lock.yaml`): a project managed by `ahub` stays readable by the `apm` tool, and the other way round.
 
-> Status: 0.16.1. The official catalog, [agenteca.org](https://agenteca.org), is searched with no setup.
+> Status: 0.17.0. The official catalog, [agenteca.org](https://agenteca.org), is searched with no setup.
 
 It needs Node.js 22 or later, and Git.
 
@@ -256,6 +256,7 @@ Limits observed:
 - `apm` 1.0 installs a Claude Code plugin as a plugin, not as files. `ahub` leaves it alone: it lists it, and says to use `apm` to update or remove it.
 - The two tools do not write the same file for a Claude Code agent or command (`ahub` adds the `name:` field that the Claude Code documentation requires). Where `apm` has already been used, `ahub` therefore leaves these files as they are until their package changes; `apm` 1.0 then asks to move them aside.
 - A link from a skill to a file outside its folder: `apm` rewrites it to its own copy in `apm_modules/`, `ahub` to the one it installs in `.agents/shared/`. In a project for several tools that include Cursor, `apm install` may then stop on the MCP servers `ahub` wrote for Cursor: it leaves them as they are.
+- In a project for many tools, `apm` 1.0 may stop on a Claude Code plugin that `ahub` installed as files ("Cannot switch … to a native plugin"): it then puts everything back as it was. Tried again with `apm` 1.0.2 on 1 January 2027 on two plugins: both tools take turns without a word for Claude Code alone, and for Claude Code with Codex.
 - Hooks are not handled the same way: `apm` records them in `.claude/apm-hooks.json`, `ahub` in the lockfile. A hook added by one is not removed by the other.
 - `apm` keeps a second register in the lockfile, `deployments:`; `ahub` takes it out when it changes something, and `apm` makes it again.
 - Two packages with a skill of the same name: `ahub` installs the second one under another name (`setup` becomes `kit-setup`). `apm` cannot: its `install` leaves the second package out, and the next `ahub install` puts it back.

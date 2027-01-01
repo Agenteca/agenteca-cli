@@ -129,7 +129,8 @@ function scanLines(scan: ScanData): string[] {
       info,
     ]),
   ];
-  for (const f of scan.findings)
+  const first = { critical: 0, warning: 1, info: 2 };
+  for (const f of [...scan.findings].sort((x, y) => first[x.severity] - first[y.severity]))
     lines.push(`  [${f.severity}] ${f.ruleId} ${f.path}:${f.line}:${f.column} — ${f.message}`);
   return lines;
 }

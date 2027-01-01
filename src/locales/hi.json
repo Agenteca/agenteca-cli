@@ -105,6 +105,7 @@
   "Skills": "Skills",
   "TOOLS": "टूल",
   "TYPE": "प्रकार",
+  "The catalog \"{0}\" withdrew \"{1}\", and advises you not to use it.": "कैटलॉग “{0}” ने “{1}” को हटा दिया है और इसे इस्तेमाल न करने की सलाह देता है।",
   "The catalog: {0}": "कैटलॉग: {0}",
   "The certificate of {0} comes from an authority that this computer does not know: ask your company to add it, or set NODE_EXTRA_CA_CERTS to its file.": "{0} का प्रमाणपत्र ऐसी संस्था का है जिसे यह कंप्यूटर नहीं पहचानता: अपनी कंपनी से उसे जोड़ने को कहें, या NODE_EXTRA_CA_CERTS में उसकी फ़ाइल दें।",
   "The name \"{0}\" is taken in this catalog: choose another with --name.": "नाम \"{0}\" इस कैटलॉग में पहले से लिया गया है: --name से दूसरा चुनें।",

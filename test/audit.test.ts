@@ -106,4 +106,47 @@ describe('ahub audit', () => {
     expect(out).toContain('Changed since it was installed: .claude/skills/hello-skill/SKILL.md');
     expect(out).toContain('Missing: .claude/agents/reviewer.md. To put back: ahub install');
   });
+
+  it('is not the only one to say it: install, update and outdated do, before anything is written', async () => {
+    answer = { status: 200, items: [] };
+    const sb = await installed();
+    answer = { status: 200, items: [{ source: 'acme/demo-pack', since: '2027-01-02' }] };
+    const said = {
+      code: 'PACKAGE_WITHDRAWN',
+      message:
+        'The catalog "agenteca" withdrew "demo-pack", and advises you not to use it. To remove it: ahub remove demo-pack',
+    };
+    for (const args of [['install', '--dry-run'], ['install', '--yes'], ['update', '--yes'], ['outdated']]) {
+      const { code, envelope } = await sb.json([...args, '--lang', 'en']);
+      expect([args, code, envelope.ok]).toEqual([args, 0, true]);
+      expect([args, envelope.warnings.filter((w) => w.code === said.code)]).toEqual([args, [said]]);
+    }
+    expect(new Set(asked)).toEqual(new Set(['GET /api/v1/withdrawn']));
+    asked.length = 0;
+    const removed = await sb.json(['remove', 'demo-pack', '--yes']);
+    expect(removed.envelope.warnings).toEqual([]);
+    expect(asked).not.toContain('GET /api/v1/withdrawn');
+  });
+
+  it('says it before the question, once', async () => {
+    answer = { status: 200, items: [{ source: 'acme/demo-pack' }] };
+    const sb = await sandbox(
+      { [ID]: await gitRepo(demoPackage('1.0.0'), 'v1.0.0') },
+      { AHUB_DEFAULT_REGISTRY: url },
+    );
+    const { err, before } = await sb.text(
+      ['add', 'acme/demo-pack@v1.0.0', '--tool', 'claude', '--lang', 'en'],
+      { isTTY: true, answers: ['n'] },
+    );
+    expect(before).toHaveLength(1);
+    expect(before[0]).toContain('withdrew "demo-pack"');
+    expect(err.split('withdrew "demo-pack"')).toHaveLength(2);
+  });
+
+  it('installs without the catalog, and says nothing of it', async () => {
+    answer = { status: 503, items: [] };
+    const sb = await installed();
+    const { code, envelope } = await sb.json(['install', '--yes']);
+    expect([code, envelope.warnings]).toEqual([0, []]);
+  });
 });

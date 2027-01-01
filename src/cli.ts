@@ -23,6 +23,7 @@ import {
   auditInstalled,
   listInstalled,
   loadWithdrawn,
+  type WithdrawnPackage,
   listOutdated,
   listSkills,
   loadCatalog,
@@ -503,6 +504,40 @@ export async function run(argv: string[], terminal: IO): Promise<number> {
   /** Registries in use: the configured ones and the official catalog. */
   const registriesInUse = async () => effectiveRegistries(await loadConfig(io.env), io.env);
 
+  /**
+   * The packages that a catalog withdrew, for the commands that install or look for updates: a shared
+   * project can bring one back. The list is the same for everybody, and a catalog that does not answer
+   * in time stops nothing: `ahub audit` is the command that says what could not be checked.
+   */
+  const withdrawnNow = async (ctx: ProjectContext): Promise<WithdrawnPackage[]> => {
+    try {
+      const limited = { ...ctx, cwd: io.cwd, fetch: fetchWithDeadline(3000) };
+      return await loadWithdrawn(await registriesInUse(), limited);
+    } catch {
+      return [];
+    }
+  };
+  const withdrawnWarnings = (
+    ctx: ProjectContext,
+    gone: WithdrawnPackage[],
+    packages: { identity: string; name: string; direct?: boolean }[],
+  ): Warning[] =>
+    packages.flatMap((p) => {
+      const found = gone.find((w) => w.identity.toLowerCase() === p.identity.toLowerCase());
+      if (!found) return [];
+      const said = t('The catalog "{0}" withdrew "{1}", and advises you not to use it.', [
+        found.registry,
+        p.name,
+      ]);
+      const command = `ahub remove ${p.name}${ctx.scope === 'user' ? ' --global' : ''}`;
+      return [
+        {
+          code: 'PACKAGE_WITHDRAWN',
+          message: p.direct === false ? said : `${said} ${t('To remove it: {0}', [command])}`,
+        },
+      ];
+    });
+
   /** Without the registries where the sign-in has ended: the warnings of the spaces already say it. */
   const besidesEnded = (failures: SearchData['failures'], registries: RegistryConfig[]) =>
     failures.filter((f) => {
@@ -920,11 +955,12 @@ export async function run(argv: string[], terminal: IO): Promise<number> {
   ): Promise<Outcome<ChangeData>> => {
     // Taking something off asks nobody.
     const spaces = await withSpaces(ctx, command === 'remove' ? 'none' : 'known');
+    const reading = INSTALLS.has(command) ? withdrawnNow(ctx) : Promise.resolve([]);
     const { notices = [], examples, ...req } = await build(ctx);
     if (req.give?.length === 0)
       return {
         data: nothingToChange(ctx, [], opts.dryRun === true),
-        warnings: notices,
+        warnings: [...notices, ...withdrawnWarnings(ctx, await reading, listInstalled(await loadLock(ctx)))],
         human: t('Everything is up to date: nothing to do.'),
       };
     const tools = parseTools(opts.tool);
@@ -936,7 +972,9 @@ export async function run(argv: string[], terminal: IO): Promise<number> {
       opts.dryRun === true,
       opts.force ? 'all' : new Set(opts.overwrite ?? []),
     );
+    const withdrawn = withdrawnWarnings(ctx, await reading, prepared.packages);
     const warnings: Warning[] = [
+      ...withdrawn,
       ...spaceWarnings(spaces),
       ...notices,
       ...prepared.diagnostics,
@@ -1016,6 +1054,11 @@ export async function run(argv: string[], terminal: IO): Promise<number> {
           },
           '',
         );
+      }
+      // Said before the question, and not once more at the end.
+      if (withdrawn.length > 0) {
+        io.err(render.warnings(withdrawn));
+        warnings.splice(0, withdrawn.length);
       }
       if (!(await yes(t('Apply these changes?')))) {
         return stop({ code: 'CONFIRMATION_REQUIRED', message: t('cancelled: nothing was written') }, '');
@@ -1326,8 +1369,10 @@ export async function run(argv: string[], terminal: IO): Promise<number> {
   scoped(program.command('outdated').description(t('list available updates'))).action((opts: CommonOpts) =>
     exec<OutdatedData>('outdated', opts, async () => {
       const ctx = contextFor(opts);
+      const reading = withdrawnNow(ctx);
       const warnings = spaceWarnings(await withSpaces(ctx));
       const found = await listOutdated(ctx, warnings);
+      warnings.unshift(...withdrawnWarnings(ctx, await reading, listInstalled(await loadLock(ctx))));
       const data: OutdatedData = {
         packages: found.map(({ refused, ...p }) => ({
           ...p,

@@ -105,6 +105,7 @@
   "Skills": "Skills",
   "TOOLS": "HERRAMIENTAS",
   "TYPE": "TIPO",
+  "The catalog \"{0}\" withdrew \"{1}\", and advises you not to use it.": "El catálogo «{0}» ha retirado «{1}» y aconseja no usarlo.",
   "The catalog: {0}": "El catálogo: {0}",
   "The certificate of {0} comes from an authority that this computer does not know: ask your company to add it, or set NODE_EXTRA_CA_CERTS to its file.": "El certificado de {0} viene de una autoridad que este ordenador no conoce: pide a tu empresa que la añada, o indica su archivo en NODE_EXTRA_CA_CERTS.",
   "The name \"{0}\" is taken in this catalog: choose another with --name.": "El nombre «{0}» ya está en uso en este catálogo: elige otro con --name.",

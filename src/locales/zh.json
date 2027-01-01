@@ -105,6 +105,7 @@
   "Skills": "Skills",
   "TOOLS": "工具",
   "TYPE": "类型",
+  "The catalog \"{0}\" withdrew \"{1}\", and advises you not to use it.": "目录“{0}”已将“{1}”下架，并建议你不要使用它。",
   "The catalog: {0}": "目录：{0}",
   "The certificate of {0} comes from an authority that this computer does not know: ask your company to add it, or set NODE_EXTRA_CA_CERTS to its file.": "{0} 的证书来自本计算机不认识的颁发机构：请让公司添加该机构，或将 NODE_EXTRA_CA_CERTS 设为其文件。",
   "The name \"{0}\" is taken in this catalog: choose another with --name.": "名称“{0}”在此目录中已被占用：请用 --name 选择其他名称。",

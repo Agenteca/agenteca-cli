@@ -75,7 +75,7 @@ export interface Sandbox {
   text(
     args: string[],
     opts?: { isTTY?: boolean; answers?: string[]; stdin?: string },
-  ): Promise<{ code: number; out: string; err: string; questions: string[] }>;
+  ): Promise<{ code: number; out: string; err: string; questions: string[]; before: string[] }>;
   /** Runs the CLI with --json and validates the output against the contract's schema. */
   json<T = any>(args: string[]): Promise<{ code: number; envelope: Envelope<T> }>;
 }
@@ -100,17 +100,19 @@ export async function sandbox(
     let out = '';
     let err = '';
     const questions: string[] = [];
+    const before: string[] = [];
     const answers = [...(opts.answers ?? [])];
     const io: IO = { cwd, env, out: (s) => (out += s), err: (s) => (err += s), isTTY: opts.isTTY === true };
     if (opts.isTTY) {
       io.ask = async (q) => {
         questions.push(q);
+        before.push(err);
         return answers.shift() ?? '';
       };
     }
     if (opts.stdin !== undefined) io.secret = async () => opts.stdin!;
     const code = await run(args, io);
-    return { code, out, err, questions };
+    return { code, out, err, questions, before };
   };
   const json: Sandbox['json'] = async (args) => {
     const r = await text([...args, '--json']);

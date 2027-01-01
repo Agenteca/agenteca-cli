@@ -14,7 +14,13 @@ beforeAll(async () => {
   server = createServer((req, res) => {
     res.setHeader('content-type', 'application/json');
     if (req.url === '/api/v1/packages/1/versions/1.0.0') {
-      res.end(JSON.stringify({ version: '1.0.0', commit: COMMIT, treeSha256: 'sha256:abc' }));
+      // Only names are read: an address, an unknown application or a name that is not one is left out.
+      const chatApps = [
+        { app: 'claude-app', skills: ['review'], href: 'https://elsewhere.example/review.skill' },
+        { app: 'gemini-app', skills: ['../../etc'] },
+        { app: 'other-app', skills: ['review'] },
+      ];
+      res.end(JSON.stringify({ version: '1.0.0', commit: COMMIT, treeSha256: 'sha256:abc', chatApps }));
       return;
     }
     if (req.url === '/api/v1/packages/1/versions/1.0.0/files') {
@@ -208,6 +214,8 @@ describe('official catalog', () => {
       scan: { blocked: false },
       examples: ['Review my last commit'],
     });
+    const href = `${url}/api/v1/packages/1/versions/1.0.0/skills/review.skill?app=claude-app`;
+    expect(info.envelope.data!.chatApps).toEqual([{ app: 'claude-app', skills: [{ name: 'review', href }] }]);
     expect((await sb.text(['info', 'code-review'])).out).toContain(
       'What you can ask it:\n  - Review my last commit',
     );

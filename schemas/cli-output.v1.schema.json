@@ -2192,6 +2192,44 @@
         },
         "refused": {
           "$ref": "#/$defs/spaceLimit"
+        },
+        "chatApps": {
+          "type": "array",
+          "description": "Applications where a person adds the skills by hand, and the file of each skill, from the catalog (1.16). Absent when the package is not offered for any.",
+          "items": {
+            "type": "object",
+            "required": [
+              "app",
+              "skills"
+            ],
+            "properties": {
+              "app": {
+                "type": "string",
+                "enum": [
+                  "claude-app",
+                  "gemini-app"
+                ]
+              },
+              "skills": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "required": [
+                    "name",
+                    "href"
+                  ],
+                  "properties": {
+                    "name": {
+                      "type": "string"
+                    },
+                    "href": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          }
         }
       },
       "required": [

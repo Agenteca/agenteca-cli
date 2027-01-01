@@ -4,7 +4,7 @@
  * by the client used in the extensions.
  */
 
-export const SCHEMA_VERSION = '1.15';
+export const SCHEMA_VERSION = '1.16';
 
 export type ErrorCode =
   | 'USAGE'
@@ -411,6 +411,13 @@ export interface InfoData {
   space?: { slug: string; name: string };
   /** `add` would refuse it: a private space of the person does not accept it (contract 1.8). */
   refused?: SpaceLimitData;
+  /** Applications where a person adds its skills by hand, as files that its catalog makes (contract 1.16). */
+  chatApps?: ChatAppData[];
+}
+
+export interface ChatAppData {
+  app: 'claude-app' | 'gemini-app';
+  skills: Array<{ name: string; href: string }>;
 }
 
 export interface ScanCommandData extends ScanData {

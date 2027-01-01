@@ -133,6 +133,7 @@ import {
   type ErrorCode,
   type ErrorInfo,
   EXIT,
+  type ChatAppData,
   type InfoData,
   type InitData,
   type ListData,
@@ -380,6 +381,30 @@ function requestedLocale(argv: string[], env: NodeJS.ProcessEnv): Locale {
 const typed = (env: NodeJS.ProcessEnv): string => (env.npm_command === 'exec' ? 'npx @agenteca/cli' : 'ahub');
 
 /** Entry point of the CLI. Returns the exit code. */
+/**
+ * The files that a catalog makes of the skills of a version, for the applications where a person adds them
+ * by hand. Their addresses are written here: nothing the server says can lead elsewhere.
+ */
+function chatAppFiles(served: unknown, version: string): ChatAppData[] {
+  if (!Array.isArray(served)) return [];
+  return (['claude-app', 'gemini-app'] as const).flatMap((app) => {
+    const skills = (served as Array<{ app?: unknown; skills?: unknown } | null>).find(
+      (c) => c?.app === app,
+    )?.skills;
+    if (!Array.isArray(skills) || skills.length === 0) return [];
+    if (!skills.every((s): s is string => typeof s === 'string' && /^[a-z0-9-]{1,64}$/.test(s))) return [];
+    const ending = app === 'claude-app' ? 'skill' : 'zip';
+    return [
+      {
+        app,
+        skills: skills
+          .slice(0, 20)
+          .map((name) => ({ name, href: `${version}/skills/${name}.${ending}?app=${app}` })),
+      },
+    ];
+  });
+}
+
 const limitData = ({ space, name, rule }: SpaceLimit): SpaceLimitData => ({ space, name, rule });
 
 /** `https://agenteca.org/spaces/acme-7k2d/extensions/12`: the page of an extension of a private space. */
@@ -801,7 +826,7 @@ export async function run(argv: string[], terminal: IO): Promise<number> {
     version: string,
     dep: string,
     includeText: boolean,
-  ): Promise<Awaited<ReturnType<typeof inspectPackage>> | undefined> => {
+  ): Promise<(Awaited<ReturnType<typeof inspectPackage>> & { chatApps: ChatAppData[] }) | undefined> => {
     try {
       const get = fetchWithDeadline(15_000, signedFetch(io.env));
       const base = `${apiUrl}/versions/${encodeURIComponent(version)}`;
@@ -811,7 +836,7 @@ export async function run(argv: string[], terminal: IO): Promise<number> {
         get(`${base}/files`, { headers }),
       ]);
       if (!detail.ok || !listing.ok) return undefined;
-      const d = (await detail.json()) as { commit?: unknown; treeSha256?: unknown };
+      const d = (await detail.json()) as { commit?: unknown; treeSha256?: unknown; chatApps?: unknown };
       const body = (await listing.json()) as { files?: unknown };
       if (!Array.isArray(body.files) || body.files.length === 0) return undefined;
       const files = body.files as Array<{ path?: unknown; size?: unknown; content?: unknown }>;
@@ -824,7 +849,7 @@ export async function run(argv: string[], terminal: IO): Promise<number> {
         )
       )
         return undefined;
-      return await inspectServedPackage(
+      const inspected = await inspectServedPackage(
         dep,
         files as Array<{ path: string; size: number; content: string | null }>,
         {
@@ -833,6 +858,7 @@ export async function run(argv: string[], terminal: IO): Promise<number> {
         },
         { includeText },
       );
+      return { ...inspected, chatApps: inspected.blocked ? [] : chatAppFiles(d.chatApps, base) };
     } catch {
       return undefined;
     }
@@ -1570,6 +1596,7 @@ export async function run(argv: string[], terminal: IO): Promise<number> {
           webUrl ?? (ref.kind === 'space' ? (await spaces.client.extension(ref)).webUrl : undefined);
         if (page) data.webUrl = page;
         if (examples.length > 0) data.examples = examples;
+        if (served?.chatApps.length) data.chatApps = served.chatApps;
         if (at) data.space = { slug: at.space, name: at.name };
         if (refused) data.refused = limitData(refused);
         return { data, warnings: [...spaceWarnings(mine!), ...i.diagnostics], human: render.info(data) };

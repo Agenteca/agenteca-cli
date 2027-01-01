@@ -5,6 +5,12 @@ This project follows [Semantic Versioning](https://semver.org/) and the
 
 ## [Unreleased]
 
+## [0.20.0] - 2027-01-01
+
+### Added
+
+- `ahub info --json` says which applications take the skills of a package as files, and where each file is: `chatApps`, for the Claude app and the Gemini app (contract 1.16).
+
 ## [0.19.3] - 2027-01-01
 
 ### Changed

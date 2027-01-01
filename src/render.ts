@@ -86,7 +86,16 @@ const AUTHOR_NOTES = new Set([
 ]);
 
 /** What `PARTS_NOT_INSTALLED_NOTICE` says for the whole package, in plain words. */
-const SAID_PLAINLY = new Set(['HOOK_TARGET_UNSUPPORTED', 'MCP_TARGET_UNSUPPORTED']);
+const SAID_PLAINLY = new Set([
+  'HOOK_TARGET_UNSUPPORTED',
+  'HOOK_SCRIPT_BUNDLE_UNSUPPORTED',
+  'HOOK_EVENT_UNSUPPORTED',
+  'HOOK_MATCHER_UNSUPPORTED',
+  'MCP_TARGET_UNSUPPORTED',
+]);
+
+/** The tool of a remark, and the colon as each language writes it ("→ claude:", "→ claude :", "→ claude："). */
+const ABOUT_TOOL = / → ([a-z-]+)(\s?[:：])/;
 
 export function warnings(list: Warning[], verbose = false): string {
   const line = (w: Warning) =>
@@ -101,17 +110,15 @@ export function warnings(list: Warning[], verbose = false): string {
   const merged = new Map<string, Warning & { tools: string[] }>();
   for (const w of list) {
     if (AUTHOR_NOTES.has(w.code) || (plainly && SAID_PLAINLY.has(w.code))) continue;
-    const m = / → ([a-z-]+):/.exec(w.message);
-    const key = `${w.code}\u0000${m ? w.message.replace(m[0], ' → {tools}:') : w.message}`;
+    const m = ABOUT_TOOL.exec(w.message);
+    const key = `${w.code}\u0000${m ? w.message.replace(m[0], ' → {tools}') : w.message}`;
     const seen = merged.get(key);
     if (seen && m) seen.tools.push(m[1]!);
     else if (!seen) merged.set(key, { ...w, tools: m ? [m[1]!] : [] });
   }
   const out = [...merged.values()].map((w) =>
     line(
-      w.tools.length > 1
-        ? { ...w, message: w.message.replace(/ → [a-z-]+:/, ` → ${w.tools.join(', ')}:`) }
-        : w,
+      w.tools.length > 1 ? { ...w, message: w.message.replace(ABOUT_TOOL, ` → ${w.tools.join(', ')}$2`) } : w,
     ),
   );
   if (notes.length > 0)

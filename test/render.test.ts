@@ -64,6 +64,20 @@ describe('warnings', () => {
     ]);
   });
 
+  it('says it once in every language', () => {
+    for (const colon of [' :', '\u00a0:', ':', '：']) {
+      const about = (tool: string) => ({
+        code: 'HOOK_EMPTY_HERE',
+        message: `hook « x » → ${tool}${colon} rien`,
+      });
+      expect(
+        warnings([about('claude'), about('codex')])
+          .split('\n')
+          .filter(Boolean),
+      ).toEqual([`Warning [HOOK_EMPTY_HERE] hook « x » → claude, codex${colon} rien`]);
+    }
+  });
+
   it('says once, in plain words, what an assistant does not get', () => {
     const service = (tool: string) => ({
       code: 'MCP_TARGET_UNSUPPORTED',
@@ -74,6 +88,7 @@ describe('warnings', () => {
       warnings(list, verbose).split('\n').filter(Boolean);
     expect(said([service('agent-skills'), notice])).toEqual(['Note: x: its services are not set up']);
     expect(said([service('agent-skills'), notice], true)).toHaveLength(2);
+    expect(said([list[1]!, list[2]!, notice])).toEqual(['Note: x: its services are not set up']);
     // Without the notice, nothing is lost, and the tools are still put together.
     expect(said([service('deepseek'), service('agent-skills')])).toEqual([
       'Warning [MCP_TARGET_UNSUPPORTED] MCP server "x" → deepseek, agent-skills: no place for it; not deployed.',

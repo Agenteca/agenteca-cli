@@ -5,6 +5,20 @@ This project follows [Semantic Versioning](https://semver.org/) and the
 
 ## [Unreleased]
 
+## [0.19.1] - 2027-01-01
+
+### Added
+
+- `ahub add`, `install`, `update` and `outdated` say when the catalog withdrew a package that you have, and how to remove it. The list of the withdrawn packages is the same for everybody and is compared on your computer. Without an answer of the catalog, nothing changes.
+- When an online service needs what only you have, such as the address of your own server, `ahub` now names it and says where to put it.
+
+### Fixed
+
+- Some online services (PostHog, for example) gave an address that only Claude Code could read: the other assistants now get the one that the author gives by default, and the service works.
+- The keys of Zoom, Dynatrace, Ship24 and Google Cloud never reached Codex: they are now written the way it reads them.
+- `ahub audit` no longer says that a company site “did not answer”.
+- In French and in Chinese, the same remark was repeated for each assistant: it is now said once. What the plain sentence “its automations are not installed for…” already says is no longer repeated in technical words, except with `--verbose`.
+
 ## [0.19.0] - 2027-01-01
 
 ### Added

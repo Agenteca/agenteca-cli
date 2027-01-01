@@ -6,7 +6,7 @@
 
 The package format is **OpenAPM** (`apm.yml`, `apm.lock.yaml`): a project managed by `ahub` stays readable by the `apm` tool, and the other way round.
 
-> Status: 0.19.0. The official catalog, [agenteca.org](https://agenteca.org), is searched with no setup.
+> Status: 0.19.1. The official catalog, [agenteca.org](https://agenteca.org), is searched with no setup.
 
 It needs Node.js 22 or later, and Git.
 
@@ -48,6 +48,16 @@ Common options: `--tool` (or `--target`), `--global`, `--json`, `--yes`, `--dry-
 `--tool` applies to the packages the command names: `ahub add docx --tool claude` installs `docx` for Claude Code only, and the packages already installed keep their tools. With `install` or `update` alone, it applies to every package. The choice is written in `apm.yml` (`targets:` of the project, and of a dependency whose tools differ), so `ahub install` reproduces it.
 
 `owner/repo@tag` is a convenience of the command line: the manifest always receives the OpenAPM form `owner/repo#tag`.
+
+## Services that need a key
+
+Some extensions come with an MCP server that needs what only you have: a key, or the address of your own server. `ahub` never asks you for it and never stores it. Before installing, it gives the name of the environment variable to set:
+
+```text
+Note: jfrog: its services need what only you have: JFROG_URL. Set it as an environment variable of your computer, then restart your assistant.
+```
+
+It then writes the reference to that variable, not its value, the way each assistant reads it: `${JFROG_URL}` for Claude Code, `${env:JFROG_URL}` for Cursor, `bearer_token_env_var` and `env_http_headers` for the keys in Codex. So the files of the project hold no secret, and can be committed. Some assistants do not say that they read variables: `ahub` tells you when one of them is concerned. Codex reads none in the address of a server: write that address yourself in its `config.toml`.
 
 ## Private repositories
 
@@ -119,6 +129,7 @@ ahub audit --global
 
 - **In continuous integration**, it ends with the code 3 when it finds a serious problem or a withdrawn package, and 0 otherwise. A file that you edited by hand is named, and is not a problem.
 - **What the catalog learns: nothing.** `ahub` reads the list of the withdrawn packages, the same for everybody, and compares it on your computer.
+- **The other commands say a part of it.** `ahub add`, `install`, `update` and `outdated` warn when the catalog withdrew a package of the project, for example one that came back with a cloned lockfile.
 - **What it does not prove.** It recognises known traps. An instruction that does harm in plain words can go through: read what you install.
 
 ## Languages

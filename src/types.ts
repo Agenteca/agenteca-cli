@@ -4,7 +4,7 @@
  * by the client used in the extensions.
  */
 
-export const SCHEMA_VERSION = '1.14';
+export const SCHEMA_VERSION = '1.15';
 
 export type ErrorCode =
   | 'USAGE'
@@ -416,6 +416,36 @@ export interface InfoData {
 export interface ScanCommandData extends ScanData {
   target: string;
   filesScanned: number;
+}
+
+/** A package that is installed, as `ahub audit` finds it (contract 1.15). */
+export interface AuditedPackageData {
+  identity: string;
+  name: string;
+  version?: string;
+  resolvedTag?: string;
+  direct: boolean;
+  targets: string[];
+  filesChecked: number;
+  /** What the security rules of this version of ahub find in the files as they are now. */
+  findings: FindingData[];
+  /** One of the findings is serious: installing it today would be refused. */
+  blocked: boolean;
+  /** Changed since they were installed. */
+  edited: string[];
+  missing: string[];
+  /** The catalog took it down, and advises those who have it to remove it. */
+  withdrawn?: { registry: string; since?: string };
+  /** Installed by the apm tool as a plugin of the assistant: its files are not in the project. */
+  elsewhere?: true;
+}
+
+export interface AuditData {
+  scope: 'project' | 'user';
+  /** A serious problem was found, or a package was withdrawn: the exit code is then 3. */
+  problems: boolean;
+  filesChecked: number;
+  packages: AuditedPackageData[];
 }
 
 export interface RegistryData {

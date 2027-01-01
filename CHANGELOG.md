@@ -5,6 +5,17 @@ This project follows [Semantic Versioning](https://semver.org/) and the
 
 ## [Unreleased]
 
+## [0.19.0] - 2027-01-01
+
+### Added
+
+- `ahub audit` looks again at what is already installed (`--global` for your user folder): known traps in the files as they are now, with the security rules of this version; files changed or missing since the installation; packages that the catalog withdrew for safety since. It changes nothing. The exit code is 3 when it finds a serious problem, so it can run in continuous integration. The catalog is only asked for the list of the withdrawn packages, the same for everybody: it does not learn what you have.
+- Contract 1.15: the command `audit`.
+
+### Fixed
+
+- Adding, updating or removing one package no longer stops on a file that you edited by hand in another one: that file stays as you left it. Until now, `ahub remove pdf` was refused because of a change in `docx`. A new version that would overwrite your change still asks first, and so does a plain `ahub install`.
+
 ## [0.18.0] - 2027-01-01
 
 ### Added

@@ -6,7 +6,7 @@
 
 The package format is **OpenAPM** (`apm.yml`, `apm.lock.yaml`): a project managed by `ahub` stays readable by the `apm` tool, and the other way round.
 
-> Status: 0.18.0. The official catalog, [agenteca.org](https://agenteca.org), is searched with no setup.
+> Status: 0.19.0. The official catalog, [agenteca.org](https://agenteca.org), is searched with no setup.
 
 It needs Node.js 22 or later, and Git.
 
@@ -32,6 +32,7 @@ ahub add pdf@agenteca --tool claude,cursor
 | `ahub install`                                  | Installs what the manifest describes, replaying the lockfile. `--frozen` for CI.                                                                                            |
 | `ahub list`                                     | Installed packages.                                                                                                                                                         |
 | `ahub outdated`                                 | Available updates.                                                                                                                                                          |
+| `ahub audit`                                    | Looks again at what is installed: known traps, files changed or missing, packages withdrawn by the catalog.                                                                 |
 | `ahub update [package…]`                        | Updates, within the ranges of the manifest, after showing what changes in each package.                                                                                     |
 | `ahub remove <package…>`                        | Removes the package and all its files.                                                                                                                                      |
 | `ahub skills`                                   | The skills each tool has, the ones you wrote yourself included.                                                                                                             |
@@ -105,6 +106,21 @@ In `apm.yml`, such an extension is written with its number, its server, and its 
 - **No script is run** at installation.
 - **Outside a terminal**, nothing is applied without `--yes`.
 
+## Checking what is installed
+
+A package that was fine on the day you installed it may not be any more: the security rules learn new traps, and a catalog may withdraw a package that someone reported.
+
+```bash
+ahub audit
+ahub audit --global
+```
+
+`ahub audit` reads the installed files as they are now, and the hooks and MCP servers it added to your settings. It says what is a known trap, what changed or disappeared since the installation, and what the catalog withdrew. It changes nothing, and gives the command that removes a package.
+
+- **In continuous integration**, it ends with the code 3 when it finds a serious problem or a withdrawn package, and 0 otherwise. A file that you edited by hand is named, and is not a problem.
+- **What the catalog learns: nothing.** `ahub` reads the list of the withdrawn packages, the same for everybody, and compares it on your computer.
+- **What it does not prove.** It recognises known traps. An instruction that does harm in plain words can go through: read what you install.
+
 ## Languages
 
 Messages and help are available in English, French, Spanish, Chinese and Hindi. The language comes from, in order:
@@ -142,14 +158,14 @@ Every integration (MCP server, VS Code and JetBrains extensions, plugins) drives
 
 ### Exit codes
 
-| Code | Meaning                                                                  |
-| ---- | ------------------------------------------------------------------------ |
-| 0    | Success                                                                  |
-| 1    | Error                                                                    |
-| 2    | Usage error, or no target tool                                           |
-| 3    | Refused by the security scan (also: `ahub scan` with a critical finding) |
-| 4    | Confirmation required, or plan changed since it was approved             |
-| 5    | File edited by hand                                                      |
+| Code | Meaning                                                                                                       |
+| ---- | ------------------------------------------------------------------------------------------------------------- |
+| 0    | Success                                                                                                       |
+| 1    | Error                                                                                                         |
+| 2    | Usage error, or no target tool                                                                                |
+| 3    | Refused by the security scan (also: `ahub scan` with a critical finding, `ahub audit` with a serious problem) |
+| 4    | Confirmation required, or plan changed since it was approved                                                  |
+| 5    | File edited by hand                                                                                           |
 
 ### Two-step installation
 

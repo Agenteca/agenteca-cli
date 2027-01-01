@@ -334,6 +334,35 @@
       "if": {
         "properties": {
           "command": {
+            "const": "audit"
+          },
+          "data": {
+            "type": "object"
+          }
+        },
+        "required": [
+          "command"
+        ]
+      },
+      "then": {
+        "properties": {
+          "data": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/$defs/auditData"
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "command": {
             "const": "search"
           },
           "data": {
@@ -2886,6 +2915,121 @@
       "required": [
         "accounts",
         "spaces"
+      ],
+      "additionalProperties": true
+    },
+    "auditData": {
+      "type": "object",
+      "description": "What is installed, checked again (1.15).",
+      "properties": {
+        "scope": {
+          "enum": [
+            "project",
+            "user"
+          ]
+        },
+        "problems": {
+          "type": "boolean",
+          "description": "A serious problem was found, or a package was withdrawn: the exit code is then 3."
+        },
+        "filesChecked": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "packages": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "identity": {
+                "type": "string"
+              },
+              "name": {
+                "type": "string"
+              },
+              "version": {
+                "type": "string"
+              },
+              "resolvedTag": {
+                "type": "string"
+              },
+              "direct": {
+                "type": "boolean"
+              },
+              "targets": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "filesChecked": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "findings": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/$defs/finding"
+                }
+              },
+              "blocked": {
+                "type": "boolean",
+                "description": "One of the findings is serious: installing it today would be refused."
+              },
+              "edited": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "description": "Changed since they were installed."
+              },
+              "missing": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "withdrawn": {
+                "type": "object",
+                "description": "The catalog took it down, and advises those who have it to remove it.",
+                "properties": {
+                  "registry": {
+                    "type": "string"
+                  },
+                  "since": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "registry"
+                ],
+                "additionalProperties": true
+              },
+              "elsewhere": {
+                "const": true,
+                "description": "Installed by the apm tool as a plugin of the assistant: its files are not in the project."
+              }
+            },
+            "required": [
+              "identity",
+              "name",
+              "direct",
+              "targets",
+              "filesChecked",
+              "findings",
+              "blocked",
+              "edited",
+              "missing"
+            ],
+            "additionalProperties": true
+          }
+        }
+      },
+      "required": [
+        "scope",
+        "problems",
+        "filesChecked",
+        "packages"
       ],
       "additionalProperties": true
     }

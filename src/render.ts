@@ -1,4 +1,5 @@
 import type {
+  AuditData,
   ConfigData,
   ChangeData,
   InfoData,
@@ -143,6 +144,63 @@ export function scan(data: ScanData & { target: string; filesScanned: number }):
   const lines = [t('{0} file(s) scanned in {1}', [data.filesScanned, data.target]), ...scanLines(data)];
   if (data.blocked)
     lines.push(t('Result: serious problems — ahub refuses to install a package in this state.'));
+  return lines.join('\n');
+}
+
+/** What `ahub audit` has to say, one package after the other; those without a remark are only counted. */
+export function audit(data: AuditData, verbose: boolean): string {
+  if (data.packages.length === 0) return t('No package installed.');
+  const g = data.scope === 'user' ? ' --global' : '';
+  const some = (files: string[]): string => {
+    const shown = verbose || files.length <= 4 ? files : files.slice(0, 3);
+    const more = files.length - shown.length;
+    return more > 0 ? t('{0} and {1} more', [shown.join(', '), more]) : shown.join(', ');
+  };
+  const lines: string[] = [];
+  let unusual = 0;
+  for (const p of data.packages) {
+    const said: string[] = [];
+    for (const f of p.findings) {
+      if (f.severity === 'critical')
+        said.push(t('Serious problem in {0}, line {1}: {2}', [f.path, f.line, f.message]));
+      else if (verbose) said.push(`[${f.severity}] ${f.path}:${f.line} — ${f.message}`);
+      else if (f.severity === 'warning') unusual += 1;
+    }
+    if (p.withdrawn)
+      said.push(
+        p.withdrawn.since
+          ? t('Withdrawn by the catalog "{0}" on {1}, which advises you to remove it.', [
+              p.withdrawn.registry,
+              p.withdrawn.since.slice(0, 10),
+            ])
+          : t('Withdrawn by the catalog "{0}", which advises you to remove it.', [p.withdrawn.registry]),
+      );
+    if (p.direct && (p.blocked || p.withdrawn))
+      said.push(t('To remove it: {0}', [`ahub remove ${p.name}${g}`]));
+    if (p.edited.length > 0) said.push(t('Changed since it was installed: {0}', [some(p.edited)]));
+    if (p.missing.length > 0)
+      said.push(t('Missing: {0}. To put back: {1}', [some(p.missing), `ahub install${g}`]));
+    if (p.elsewhere)
+      said.push(t('Installed by apm as a plugin: its files are not in this project, they were not read.'));
+    if (said.length === 0) continue;
+    const version = p.resolvedTag ?? p.version;
+    lines.push(
+      '',
+      `${p.direct ? p.name : t('{0} (dependency)', [p.name])}${version ? ` ${version}` : ''}`,
+      ...said.map((s) => `  ${s}`),
+    );
+  }
+  lines.unshift(t('{0} package(s) checked, {1} file(s) read.', [data.packages.length, data.filesChecked]));
+  if (unusual > 0)
+    lines.push('', t('{0} unusual thing(s), nothing serious: shown with --verbose.', [unusual]));
+  lines.push(
+    '',
+    data.problems
+      ? t('Result: serious problems. Do not use these packages before you have looked at them.')
+      : t(
+          'Result: no known problem. This check recognises known traps; it does not prove that a package is safe.',
+        ),
+  );
   return lines.join('\n');
 }
 

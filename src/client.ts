@@ -6,6 +6,7 @@ import type {
   Envelope,
   InfoData,
   ListData,
+  AuditData,
   OutdatedData,
   PacksData,
   PublishData,
@@ -179,6 +180,11 @@ export class AhubClient {
 
   outdated(o: { global?: boolean } = {}): Promise<Envelope<OutdatedData>> {
     return this.run(o.global ? ['outdated', '--global'] : ['outdated']);
+  }
+
+  /** Looks again at what is installed: known traps, files changed or missing, packages withdrawn. */
+  audit(o: { global?: boolean } = {}): Promise<Envelope<AuditData>> {
+    return this.run(o.global ? ['audit', '--global'] : ['audit']);
   }
 
   registries(): Promise<Envelope<RegistryListData>> {

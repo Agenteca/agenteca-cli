@@ -20,7 +20,9 @@ import {
   inspectPackage,
   inspectServedPackage,
   type InstallRequest,
+  auditInstalled,
   listInstalled,
+  loadWithdrawn,
   listOutdated,
   listSkills,
   loadCatalog,
@@ -147,6 +149,7 @@ import {
   type SpacesData,
   type Tool,
   type VersionData,
+  type AuditData,
   type Warning,
 } from './types.js';
 import { t } from './i18n.js';
@@ -1318,6 +1321,35 @@ export async function run(argv: string[], terminal: IO): Promise<number> {
         })),
       };
       return { data, warnings, human: render.outdated(data) };
+    }),
+  );
+
+  scoped(
+    program
+      .command('audit')
+      .description(
+        t(
+          'check what is installed: known traps, files changed or missing, packages withdrawn by the catalog',
+        ),
+      ),
+  ).action((opts: CommonOpts) =>
+    exec<AuditData>('audit', opts, async () => {
+      const ctx = contextFor(opts);
+      const lock = await loadLock(ctx);
+      const warnings: Warning[] = [];
+      // The list is the same for everybody: what is installed here is not told to the catalog.
+      const withdrawn = lock?.dependencies.length
+        ? await loadWithdrawn(await registriesInUse(), { ...ctx, cwd: io.cwd }, warnings)
+        : [];
+      const audit = await auditInstalled(ctx, { withdrawn, ...(lock ? { lock } : {}) });
+      const problems = audit.packages.some((p) => p.blocked || p.withdrawn !== undefined);
+      const data: AuditData = { scope: ctx.scope, problems, ...audit };
+      return {
+        data,
+        warnings,
+        human: render.audit(data, opts.verbose === true),
+        exit: problems ? EXIT.SCAN_BLOCKED : EXIT.OK,
+      };
     }),
   );
 

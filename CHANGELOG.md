@@ -5,6 +5,14 @@ This project follows [Semantic Versioning](https://semver.org/) and the
 
 ## [Unreleased]
 
+## [0.19.2] - 2027-01-01
+
+### Fixed
+
+- Security: a package could name its MCP server so that removing the package left it in the JSON settings of your assistants (`.mcp.json` and others). The plan did show that server before the installation. No package of the public catalog does it. If you installed a package from elsewhere and removed it, look for a server named `__proto__` in these files.
+- A hostile package could hold up `ahub` for a very long time with an address made of one character repeated.
+- For a few minutes after each release of the engine, `npx @agenteca/cli` could fail because npm had not spread its file yet: `ahub` now names the exact version of the engine it was tried with.
+
 ## [0.19.1] - 2027-01-01
 
 ### Added

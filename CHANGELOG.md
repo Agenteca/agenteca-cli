@@ -5,6 +5,10 @@ This project follows [Semantic Versioning](https://semver.org/) and the
 
 ## [Unreleased]
 
+### Changed
+
+- The description and the keywords on npm name what is installed: skills, subagents, commands, hooks and MCP servers.
+
 ## [0.19.2] - 2027-01-01
 
 ### Fixed

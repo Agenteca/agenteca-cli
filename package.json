@@ -1,6 +1,6 @@
 {
   "name": "@agenteca/cli",
-  "version": "0.19.2",
+  "version": "0.19.3",
   "description": "Find, install and update agent skills, subagents, commands, hooks and MCP servers in 16 AI coding assistants: Claude Code, Codex, GitHub Copilot, Cursor, Gemini CLI, OpenCode and more. Lockfile, packs and a security check.",
   "license": "Apache-2.0",
   "author": "Agenteca <agenteca@proton.me>",

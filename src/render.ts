@@ -17,7 +17,7 @@ import type {
   Warning,
 } from './types.js';
 import { NAMED_TARGETS, TARGET_LABELS } from '@agenteca/core';
-import { t } from './i18n.js';
+import { msg, t } from './i18n.js';
 
 /** Text rendering, for humans. The stable contract is the --json output, not this text. */
 
@@ -424,11 +424,21 @@ export function spaces(list: SpaceData[]): string {
   ]);
 }
 
+/** Said in place of an empty list when no catalog answered. */
+export const CATALOG_DOWN = msg(
+  'The catalog cannot be read right now. Check your internet connection, then try again.',
+);
+
 export function search(data: SearchData, width = 100, ahub = 'ahub'): string {
   const left = limits(data.limits, data.hidden);
   if (data.results.length === 0)
     return [
-      data.query ? t('No result for "{0}".', [data.query]) : t('No package in the registries.'),
+      // Nothing was found because nothing could be read: the warning below says why.
+      data.failures.length > 0
+        ? t(CATALOG_DOWN)
+        : data.query
+          ? t('No result for "{0}".', [data.query])
+          : t('No package in the registries.'),
       ...left,
     ].join('\n');
   const lines: string[] = [];
@@ -479,7 +489,8 @@ export function firstSteps(ahub = 'ahub'): string {
 /** The packs, or the packages of the one asked for. */
 export function packs(data: PacksData, width = 100, ahub = 'ahub'): string {
   const left = limits(data.limits);
-  if (data.packs.length === 0) return [t('No pack in the registries.'), ...left].join('\n');
+  if (data.packs.length === 0)
+    return [data.failures.length > 0 ? t(CATALOG_DOWN) : t('No pack in the registries.'), ...left].join('\n');
   const lines: string[] = [];
   for (const p of data.packs) {
     const more = p.offeredCount ? t(', {0} more to choose from', [p.offeredCount]) : '';

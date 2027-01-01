@@ -589,6 +589,8 @@ export async function run(argv: string[], terminal: IO): Promise<number> {
       );
     if (!pack) {
       const failed = failures.map((f) => `${f.registry}: ${f.message}`).join('; ');
+      if (failed && packs.length === 0)
+        throw new AhubError('REGISTRY_FAILED', `${t(render.CATALOG_DOWN)}\n${failed}`);
       throw new AhubError(
         'NOT_FOUND',
         t('no pack "{0}". The packs: {1}', [name, packs.map((p) => p.name).join(', ') || '—']) +
@@ -750,6 +752,9 @@ export async function run(argv: string[], terminal: IO): Promise<number> {
     if (own.length === 1 && matches.length === 0) return inSpace(own[0]!);
     if (matches.length === 0) {
       const failed = found.failures.map((f) => `${f.registry}: ${f.message}`).join('; ');
+      // Nothing could be read: the package is not at fault, and searching for it would not help.
+      if (failed && found.entries.length === 0)
+        throw new AhubError('REGISTRY_FAILED', `${t(render.CATALOG_DOWN)}\n${failed}`);
       const meant = nearest(
         parsed.name,
         found.entries.filter((e) => !refusedEntry(e, spaces.limits)).map((e) => e.name),

@@ -5,9 +5,17 @@ This project follows [Semantic Versioning](https://semver.org/) and the
 
 ## [Unreleased]
 
+## [0.19.3] - 2027-01-01
+
 ### Changed
 
 - The description and the keywords on npm name what is installed: skills, subagents, commands, hooks and MCP servers.
+- `ahub add` with a catalog that cannot be read: the error code is now `REGISTRY_FAILED` (it was `NOT_FOUND`), and the message no longer says that the package does not exist.
+
+### Fixed
+
+- A server that takes a request and then says nothing, as an overloaded one does, is waited for 15 seconds at most. Node.js alone would wait five minutes.
+- `ahub search` and `ahub packs` no longer answer “No result” when the catalog cannot be read: they say so.
 
 ## [0.19.2] - 2027-01-01
 

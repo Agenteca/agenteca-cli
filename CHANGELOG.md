@@ -5,6 +5,19 @@ This project follows [Semantic Versioning](https://semver.org/) and the
 
 ## [Unreleased]
 
+## [0.20.2] - 2027-01-02
+
+### Added
+
+- `ahub add` finds the skills of a repository that arranges them otherwise: by theme (`skills/<theme>/<name>`), one
+  folder each at the root, or in `.claude/skills` or `.agents/skills`.
+- A repository that is only a marketplace of one folder is installed as that folder.
+
+### Fixed
+
+- A marketplace of several extensions was written down in the project while nothing was installed. `ahub add` now
+  refuses it and gives the addresses of the extensions it lists.
+
 ## [0.20.1] - 2027-01-01
 
 ### Fixed
